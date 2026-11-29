@@ -60,7 +60,6 @@ async function Partner({ searchParams }: { searchParams: Promise<{ niveau?: stri
               </h1>
               <p className="max-w-xl text-lg text-ink/80">Practise real work conversations out loud, then get Coach Ish&apos;s feedback: your mistakes corrected, better ways to say it and his tips.</p>
               {state.minutesLeft !== null && state.capMinutes !== null && <MinutesMeter left={state.minutesLeft} cap={state.capMinutes} bought={state.bought?.minutes} boughtExpiresAt={state.bought?.expiresAt} className="max-w-md pt-1" />}
-              {!me.isStaff && <SpeakingPacks packs={packs} available={paymentProvider() !== null} className="pt-1" />}
               <p className="flex flex-wrap gap-2 pt-1 text-sm font-semibold">
                 {done > 0 && <span className="rounded-full border-2 border-coral bg-white px-3 py-0.5 text-coral-dark">{done} conversation{done === 1 ? "" : "s"} done</span>}
               </p>
@@ -68,6 +67,8 @@ async function Partner({ searchParams }: { searchParams: Promise<{ niveau?: stri
           </div>
         </header>
       </div>
+
+      {!me.isStaff && <SpeakingPacks packs={packs} available={paymentProvider() !== null} />}
 
       <nav aria-label="Filters" className="grid gap-2">
         <div className="flex flex-wrap gap-1.5">
