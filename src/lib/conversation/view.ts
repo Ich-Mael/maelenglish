@@ -14,6 +14,8 @@ export type FinishedRolePlay = {
   reward: Reward | null;
   /** The learner's conversation minutes left this month after this call (null = not capped / unknown). */
   minutesLeft: number | null;
+  /** Bought minutes still valid after this call (part of `minutesLeft`). */
+  bought?: { minutes: number; expiresAt: string | null } | null;
   /** Story Mode: was the episode's conversation mastered (debrief score ≥ the pass score)? */
   story?: { passed: boolean; passScore: number; canContinueAnyway: boolean; episodeFinished: boolean } | null;
 };

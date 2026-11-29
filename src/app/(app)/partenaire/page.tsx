@@ -57,7 +57,7 @@ async function Partner({ searchParams }: { searchParams: Promise<{ niveau?: stri
                 <span className="whitespace-nowrap text-coral">Talk with</span> <span className="whitespace-nowrap text-primary">Coach Ish</span>
               </h1>
               <p className="max-w-xl text-lg text-ink/80">Practise real work conversations out loud, then get Coach Ish&apos;s feedback: your mistakes corrected, better ways to say it and his tips.</p>
-              {state.minutesLeft !== null && state.capMinutes !== null && <MinutesMeter left={state.minutesLeft} cap={state.capMinutes} className="max-w-md pt-1" />}
+              {state.minutesLeft !== null && state.capMinutes !== null && <MinutesMeter left={state.minutesLeft} cap={state.capMinutes} bought={state.bought?.minutes} boughtExpiresAt={state.bought?.expiresAt} className="max-w-md pt-1" />}
               <p className="flex flex-wrap gap-2 pt-1 text-sm font-semibold">
                 {done > 0 && <span className="rounded-full border-2 border-coral bg-white px-3 py-0.5 text-coral-dark">{done} conversation{done === 1 ? "" : "s"} done</span>}
               </p>

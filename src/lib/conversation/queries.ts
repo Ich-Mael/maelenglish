@@ -1,7 +1,7 @@
 import "server-only";
 import { Activity, ConversationSession, Enrollment, accessState, type ActivityDoc } from "@/models";
 import type { CurrentUser } from "@/lib/auth/dal";
-import { monthlyCapSeconds, remainingSeconds } from "@/lib/ai/metering";
+import { minutesBalance } from "@/lib/ai/metering";
 import { conversationEngine } from "@/lib/ai";
 import type { RolePlayContent } from "@/lib/lab/types";
 import type { PublicRolePlay } from "@/components/conversation/role-play-player";
@@ -19,13 +19,21 @@ export function publicBrief(c: RolePlayContent): PublicRolePlay {
 }
 
 export async function partnerState(me: CurrentUser) {
+  const b = me.isStaff ? null : await minutesBalance(me.id);
   return {
     available: conversationEngine() !== null,
-    minutesLeft: me.isStaff ? null : (await remainingSeconds(me.id)) / 60,
+    /** Everything left (monthly + bought), in minutes (null for staff). */
+    minutesLeft: b ? (b.monthlyLeftS + b.boughtS) / 60 : null,
     /** The learner's monthly allowance in minutes (null for staff). */
-    capMinutes: me.isStaff ? null : (await monthlyCapSeconds(me.id)) / 60,
+    capMinutes: b ? b.monthlyCapS / 60 : null,
+    /** Minutes bought in the Shop still valid (part of `minutesLeft`). */
+    bought: boughtView(b),
   };
 }
+
+export type BoughtMinutes = { minutes: number; expiresAt: string | null } | null;
+export const boughtView = (b: { boughtS: number; boughtExpiresAt: Date | null } | null): BoughtMinutes =>
+  b && b.boughtS > 0 ? { minutes: b.boughtS / 60, expiresAt: b.boughtExpiresAt?.toISOString() ?? null } : null;
 
 /** Ready scenarios, optionally filtered by level and theme (conversations made for Story Mode seasons — tag « story » — are played there only). */
 export async function listScenarios(filter: { level?: string; theme?: string } = {}) {

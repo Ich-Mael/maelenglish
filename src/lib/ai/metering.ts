@@ -16,6 +16,8 @@ export class AiQuotaError extends Error {
 }
 
 const MINUTE_KINDS: readonly AiKind[] = ["stt", "pronunciation", "conversation"];
+/** `AiUsage.ref` of seconds paid with bought minutes only (not counted in the monthly minutes). */
+export const BOUGHT_REF = "topup";
 
 export const monthOf = (day: string) => day.slice(0, 7);
 
@@ -23,8 +25,16 @@ export async function recordUsage(
   userId: string,
   u: { kind: AiKind; feature: string; provider: string; seconds?: number; tokens?: number; costMicros?: number; ref?: string },
   now = new Date(),
+  opts: { boughtOnly?: boolean } = {},
 ) {
   const day = dayKey(now);
+  // `boughtOnly`: a call allowed only on bought minutes (the platform budget is used up) — the
+  // seconds come straight out of the bought minutes and never touch the monthly ones (ref « topup »).
+  if (opts.boughtOnly && MINUTE_KINDS.includes(u.kind) && u.seconds) {
+    await AiUsage.create({ userId: new Types.ObjectId(userId), ...u, ref: BOUGHT_REF, day, month: monthOf(day) });
+    await consumeTopUps(userId, u.seconds, now);
+    return;
+  }
   await AiUsage.create({ userId: new Types.ObjectId(userId), ...u, day, month: monthOf(day) });
   // Seconds beyond the monthly allowance come out of bought minutes (oldest first).
   if (MINUTE_KINDS.includes(u.kind) && !u.ref && u.seconds) {
@@ -70,10 +80,30 @@ export async function monthlyCapSeconds(userId: string): Promise<number> {
   return (s?.aiMonthlyMinutes ?? 60) * 60;
 }
 
+export type MinutesBalance = {
+  /** Monthly allowance (seconds) and what is left of it this month. */
+  monthlyCapS: number;
+  monthlyLeftS: number;
+  /** Bought minutes still valid (seconds) and when the soonest pack expires. */
+  boughtS: number;
+  boughtExpiresAt: Date | null;
+};
+
+/** The learner's monthly minutes and bought minutes, apart. */
+export async function minutesBalance(userId: string, now = new Date()): Promise<MinutesBalance> {
+  const [cap, used, bought, soonest] = await Promise.all([
+    monthlyCapSeconds(userId),
+    usedSecondsThisMonth(userId, now),
+    topUpSeconds(userId, now),
+    AiTopUp.findOne({ userId, expiresAt: { $gt: now }, secondsLeft: { $gt: 0 } }).sort({ expiresAt: 1 }).select("expiresAt").lean(),
+  ]);
+  return { monthlyCapS: cap, monthlyLeftS: Math.max(0, cap - used), boughtS: bought, boughtExpiresAt: soonest?.expiresAt ?? null };
+}
+
 /** Monthly minutes left plus bought minutes still valid. */
 export async function remainingSeconds(userId: string, now = new Date()): Promise<number> {
-  const [cap, used, bought] = await Promise.all([monthlyCapSeconds(userId), usedSecondsThisMonth(userId, now), topUpSeconds(userId, now)]);
-  return Math.max(0, cap - used) + bought;
+  const b = await minutesBalance(userId, now);
+  return b.monthlyLeftS + b.boughtS;
 }
 
 /** Throws AiQuotaError when the learner can't afford `seconds` more this month. */

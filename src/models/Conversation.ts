@@ -28,6 +28,8 @@ const conversationSessionSchema = new Schema(
     providerConversationId: { type: String, default: "" },
     /** Seconds the learner may talk in this session (monthly minutes left, capped by the scenario). */
     limitS: { type: Number, default: 0 },
+    /** Started while the platform's monthly budget was used up: allowed on bought minutes only, metered from them. */
+    boughtOnly: { type: Boolean, default: false },
     transcript: { type: [turnShape], default: [] },
     durationS: { type: Number, default: 0 },
     costMicros: { type: Number, default: 0 },

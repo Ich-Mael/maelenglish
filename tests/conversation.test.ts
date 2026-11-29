@@ -1,7 +1,7 @@
 import mongoose, { Types } from "mongoose";
 import { MongoMemoryServer } from "mongodb-memory-server";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { Activity, AiUsage, AppSettings, ConversationAgent, ConversationSession, DigestLog, User, type ActivityDoc } from "@/models";
+import { Activity, AiTopUp, AiUsage, AppSettings, ConversationAgent, ConversationSession, DigestLog, User, type ActivityDoc } from "@/models";
 import { alertIfNeeded, budgetState, microsPerMinute, saveBudget } from "@/lib/conversation/budget";
 import { deleteConversationAudio, storeConversationAudio } from "@/lib/conversation/recording";
 import { Media } from "@/models";
@@ -9,6 +9,7 @@ import { existsSync as fileExists } from "node:fs";
 import path from "node:path";
 import { uploadProblem } from "@/lib/media-rules";
 import { cleanContent, contentProblem } from "@/lib/lab/content";
+import { minutesBalance, usedSecondsThisMonth } from "@/lib/ai/metering";
 import { setAiServicesForTests, type Debrief, type FeedbackService } from "@/lib/ai";
 import { FakeConversationEngine, FakeFeedbackService } from "@/lib/ai/fake";
 import { agentBody, parseConversation } from "@/lib/ai/elevenlabs";
@@ -231,6 +232,30 @@ describe("Talk with Coach Ish budget (shared ElevenLabs plan)", () => {
     expect(await DigestLog.countDocuments({ key: "ai-budget-warn:2026-11" })).toBe(1);
     await use(u, 3 * 60, now); // 9 min: stopped
     await expect(startRolePlay(u, { activity: a, difficulty: 2 }, now)).rejects.toThrow(/limit for this month/);
+    await expect(startRolePlay(u, { activity: a, difficulty: 2, preview: true }, now)).rejects.toThrow(/limit for this month/);
+  });
+
+  it("lets learners who bought minutes call past the stop, metered from their bought minutes only", async () => {
+    const now = new Date("2026-11-22T12:00:00Z");
+    const [u, a] = [await learner(), await scenario()];
+    await AppSettings.create({ key: "global", aiMonthlyMinutes: 1000 });
+    await saveBudget({ planCredits: "4550", creditsPerMinute: "455", warnPercent: "50", stopPercent: "90" }); // stop at 9 min
+    await use(u, 9 * 60, now); // stopped
+    await expect(startRolePlay(u, { activity: a, difficulty: 2 }, now)).rejects.toThrow(/Minutes bought in the Shop still work/);
+    await AiTopUp.create({ userId: u, seconds: 600, secondsLeft: 600, expiresAt: new Date("2027-02-01T00:00:00Z") });
+    const s = await startRolePlay(u, { activity: a, difficulty: 2 }, now);
+    expect(s.limitS).toBe(300); // the scenario's 5 minutes, within the 10 bought
+    const row = (await ConversationSession.findById(s.sessionId))!;
+    expect(row.boughtOnly).toBe(true);
+    await attachRolePlay(u, s.sessionId, "conv_paid");
+    engine.script("conv_paid", { agentId: row.agentId, transcript: talk, durationS: 120 });
+    const usedBefore = await usedSecondsThisMonth(u, now);
+    await finishRolePlay(u, s.sessionId, { activity: a, waitMs: 0 }, now);
+    const b = await minutesBalance(u, now);
+    expect(b.boughtS).toBe(480); // 2 minutes taken from the bought ones
+    expect(await usedSecondsThisMonth(u, now)).toBe(usedBefore); // monthly minutes untouched
+    expect(b.boughtExpiresAt?.toISOString()).toBe("2027-02-01T00:00:00.000Z");
+    // Staff previews still stop.
     await expect(startRolePlay(u, { activity: a, difficulty: 2, preview: true }, now)).rejects.toThrow(/limit for this month/);
   });
 

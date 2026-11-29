@@ -13,7 +13,8 @@ import { XP, dayKey, practiceXp } from "@/lib/gamification/rules";
 import { ConversationError, attachRolePlay, finishRolePlay, rolePlayHelp, startRolePlay } from "@/lib/conversation/service";
 import type { HelpSuggestion } from "@/lib/ai/types";
 import { toFinished, type FinishedRolePlay } from "@/lib/conversation/view";
-import { remainingSeconds } from "@/lib/ai/metering";
+import { minutesBalance } from "@/lib/ai/metering";
+import { boughtView } from "@/lib/conversation/queries";
 import { StoryError, creditStoryConversation, storyRolePlay } from "@/lib/story/service";
 import { CoachingError, openTask } from "@/lib/coaching/service";
 import { voiceMinutes } from "@/lib/story/minutes";
@@ -153,8 +154,9 @@ export async function finishRolePlayAction(sessionId: string): Promise<{ ok: tru
       reward = await creditProgress(me, s.activityId, s.stepId ? { stepId: s.stepId, courseId: s.courseId! } : null, s.score ?? 0);
       refresh();
     }
-    const minutesLeft = me.isStaff ? null : (await remainingSeconds(me.id)) / 60;
-    return { ok: true, result: toFinished(s, reward, minutesLeft) };
+    const balance = me.isStaff ? null : await minutesBalance(me.id);
+    const minutesLeft = balance ? (balance.monthlyLeftS + balance.boughtS) / 60 : null;
+    return { ok: true, result: { ...toFinished(s, reward, minutesLeft), bought: boughtView(balance) } };
   } catch (e) {
     if (!(e instanceof ConversationError)) console.error("[roleplay] finish action", e);
     return fail(e);

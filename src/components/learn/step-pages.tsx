@@ -166,6 +166,7 @@ export async function StepPage({ courseId, stepId }: { courseId: string; stepId:
           available={state.available && !access.readOnly}
           minutesLeft={state.minutesLeft}
           capMinutes={state.capMinutes}
+          bought={state.bought}
           courseHref={course}
           nextHref={nextHref}
           preview={access.preview}

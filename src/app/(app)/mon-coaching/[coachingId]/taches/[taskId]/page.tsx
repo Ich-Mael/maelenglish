@@ -88,6 +88,7 @@ async function Task({ params }: P) {
           available={state.available}
           minutesLeft={state.minutesLeft}
           capMinutes={state.capMinutes}
+          bought={state.bought}
           courseHref={back}
           nextHref={back}
           attempts={attempts}

@@ -41,6 +41,7 @@ async function Scenario({ params }: { params: Promise<{ activityId: string }> })
         available={state.available}
         minutesLeft={state.minutesLeft}
           capMinutes={state.capMinutes}
+          bought={state.bought}
         courseHref="/partenaire"
         attempts={attempts}
       />

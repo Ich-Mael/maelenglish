@@ -10,7 +10,7 @@ import { Types } from "mongoose";
 import { statsFor, xpByDay } from "@/lib/gamification/service";
 import { dayKey } from "@/lib/gamification/rules";
 import { dueCount } from "@/lib/vocabulary";
-import { monthlyCapSeconds, remainingSeconds } from "@/lib/ai/metering";
+import { minutesBalance } from "@/lib/ai/metering";
 import { PageSkeleton } from "@/components/learn/ui";
 import { Avatar } from "@/components/story/avatar";
 import type { AvatarConfig } from "@/lib/story/schema";
@@ -48,7 +48,7 @@ async function Space() {
   await connection();
   const me = await requireUser("/mon-espace");
   await connectDB();
-  const [stats, week, badges, toRedo, waiting, words, due, talks, lastTalk, leftS, capS, storyProfile, episodesDone] = await Promise.all([
+  const [stats, week, badges, toRedo, waiting, words, due, talks, lastTalk, balance, storyProfile, episodesDone] = await Promise.all([
     statsFor(me.id),
     xpByDay(me.id, 7),
     UserBadge.countDocuments({ userId: me.id }),
@@ -61,8 +61,7 @@ async function Space() {
       status: { $in: ["ended", "debriefed"] },
     }),
     ConversationSession.findOne({ userId: me.id, status: "debriefed" }).sort({ createdAt: -1 }).select("score").lean(),
-    remainingSeconds(me.id),
-    monthlyCapSeconds(me.id),
+    minutesBalance(me.id),
     StoryProfile.findOne({ userId: me.id }).select("storyDay characterName avatar").lean(),
     EpisodeProgress.countDocuments({ userId: me.id, status: "completed" }),
   ]);
@@ -86,7 +85,8 @@ async function Space() {
   }
   const coachingHref = coachings.length === 1 ? `/mon-coaching/${coachings[0]._id}` : "/mon-coaching";
   const sessionLabel = nextSession ? new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: process.env.APP_TZ || "Africa/Ouagadougou" }).format(nextSession.startsAt) : "";
-  const minutesLeft = Math.floor(leftS / 60);
+  const minutesLeft = Math.floor((balance.monthlyLeftS + balance.boughtS) / 60);
+  const boughtMin = Math.floor(balance.boughtS / 60);
   const weekXp = week.reduce((n, d) => n + d.xp, 0);
   const maxDay = Math.max(1, ...week.map((d) => d.xp));
   const goalPct = Math.min(100, Math.round((stats.todayXp / Math.max(1, stats.dailyGoal)) * 100));
@@ -152,7 +152,7 @@ async function Space() {
       title: "My Conversation with Coach Ish",
       text: "Your talks with Coach Ish and their debriefs.",
       icon: MessagesSquare,
-      stat: `${talks ? `${talks} conversation${talks === 1 ? "" : "s"}${lastTalk?.score != null ? ` · last score ${lastTalk.score}` : ""}` : "No conversation yet"} · ${minutesLeft} of ${Math.round(capS / 60)} min left`,
+      stat: `${talks ? `${talks} conversation${talks === 1 ? "" : "s"}${lastTalk?.score != null ? ` · last score ${lastTalk.score}` : ""}` : "No conversation yet"} · ${Math.floor(balance.monthlyLeftS / 60)} of ${Math.round(balance.monthlyCapS / 60)} min left${boughtMin ? ` + ${boughtMin} bought` : ""}`,
       tone: "coach",
     },
     {

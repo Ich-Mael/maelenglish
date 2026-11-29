@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { Types } from "mongoose";
 import { AppSettings, ConversationAgent, ConversationSession, type ActivityDoc, type ConversationSessionDoc } from "@/models";
 import { aiServices, conversationEngine, type ConversationEngine, type ConversationTurn, type Debrief, type HelpSuggestion, type Persona, type RolePlayBrief } from "@/lib/ai";
-import { recordUsage, remainingSeconds } from "@/lib/ai/metering";
+import { minutesBalance, recordUsage } from "@/lib/ai/metering";
 import { hitRateLimit } from "@/lib/auth/service";
 import { contentProblem } from "@/lib/lab/content";
 import type { RolePlayContent } from "@/lib/lab/types";
@@ -111,12 +111,23 @@ export async function startRolePlay(
   if (!rl.allowed) throw new ConversationError("You've started many conversations today: come back tomorrow.");
   // Calls the browser never reported finished are metered now, before checking the minutes left.
   await settleOpenSessions(userId, now);
-  const left = input.preview ? Infinity : input.story ? (input.story.leftS ?? Infinity) : await remainingSeconds(userId, now);
-  if (left < 60) throw new ConversationError(input.story ? "Your voice minutes for this season are used up: ask your coach for more." : "You've used your AI minutes for this month. They come back on the 1st of next month.");
-  // The platform's monthly ElevenLabs budget, shared by everyone (staff previews included).
+  const balance = input.preview || input.story ? null : await minutesBalance(userId, now);
+  const left = input.preview ? Infinity : input.story ? (input.story.leftS ?? Infinity) : balance!.monthlyLeftS + balance!.boughtS;
+  if (left < 60)
+    throw new ConversationError(
+      input.story ? "Your voice minutes for this season are used up: ask your coach for more." : "You've used your AI minutes for this month. They come back on the 1st of next month — or buy more in the Shop.",
+    );
+  // The platform's monthly ElevenLabs budget, shared by everyone (staff previews included). Minutes a
+  // learner bought always work (owner decision 2026-11-29): past the stop threshold, the call runs on
+  // bought minutes only and is metered from them.
   const pool = await budgetState(now);
-  if (pool.level === "stopped") throw new ConversationError("Talk with Coach Ish has reached its limit for this month: it comes back on the 1st.");
-  const limitS = Math.floor(Math.min(c.maxMinutes * 60, left, pool.secondsLeft));
+  const bought = balance?.boughtS ?? 0;
+  const boughtOnly = pool.secondsLeft < 60 && bought >= 60;
+  if (pool.secondsLeft < 60 && !boughtOnly)
+    throw new ConversationError(
+      balance ? "Talk with Coach Ish has reached its limit for this month: it comes back on the 1st. Minutes bought in the Shop still work." : "Talk with Coach Ish has reached its limit for this month: it comes back on the 1st.",
+    );
+  const limitS = Math.floor(Math.min(c.maxMinutes * 60, left, boughtOnly ? bought : Math.max(pool.secondsLeft, bought)));
 
   let agentId: string;
   let signedUrl: string;
@@ -133,6 +144,7 @@ export async function startRolePlay(
     courseId: input.courseId ?? null,
     stepId: input.stepId ?? null,
     preview: !!input.preview,
+    boughtOnly,
     storyId: input.story?.storyId ?? "",
     storyEpisodeId: input.story?.episodeId ?? "",
     title: activity.title,
@@ -208,7 +220,7 @@ export async function finishRolePlay(userId: string, sessionId: string, opts: { 
     await s.save();
     if (s.durationS > 0) {
       // Story Mode calls use their season's voice minutes (`ref`), not the monthly ones.
-      await recordUsage(userId, { kind: "conversation", feature: s.storyId ? "story_roleplay" : "roleplay", provider: engine.name, seconds: s.durationS, costMicros: s.costMicros, ref: s.storyId ? `story:${s.storyId}` : "" }, now).catch((e) => console.error("[roleplay] usage", e));
+      await recordUsage(userId, { kind: "conversation", feature: s.storyId ? "story_roleplay" : "roleplay", provider: engine.name, seconds: s.durationS, costMicros: s.costMicros, ref: s.storyId ? `story:${s.storyId}` : "" }, now, { boughtOnly: !!s.boughtOnly }).catch((e) => console.error("[roleplay] usage", e));
       await alertIfNeeded(now).catch((e) => console.error("[roleplay] budget alert", e));
     }
   }

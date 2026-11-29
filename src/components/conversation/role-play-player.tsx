@@ -46,6 +46,7 @@ export function RolePlayPlayer({
   available,
   minutesLeft,
   capMinutes = null,
+  bought = null,
   courseHref,
   nextHref,
   historyHref = "/partenaire#conversations",
@@ -72,6 +73,8 @@ export function RolePlayPlayer({
   minutesLeft: number | null;
   /** The learner's monthly allowance in minutes (null = staff). */
   capMinutes?: number | null;
+  /** Minutes bought in the Shop (part of `minutesLeft`). */
+  bought?: { minutes: number; expiresAt: string | null } | null;
   courseHref: string;
   nextHref?: string | null;
   historyHref?: string;
@@ -208,7 +211,7 @@ export function RolePlayPlayer({
         )}
         {r.minutesLeft !== null && capMinutes !== null && (
           <div className="rounded-3xl border border-border bg-card p-4">
-            <MinutesMeter left={r.minutesLeft} cap={capMinutes} />
+            <MinutesMeter left={r.minutesLeft} cap={capMinutes} bought={r.bought?.minutes} boughtExpiresAt={r.bought?.expiresAt} />
           </div>
         )}
         <div className="flex flex-wrap gap-2">
@@ -386,7 +389,7 @@ export function RolePlayPlayer({
           <p className="flex items-start gap-2 text-sm text-muted-foreground">
             <Circle className="mt-1 size-3 shrink-0 fill-coral text-coral" aria-hidden /> This call is recorded: you and your coach can listen to it again with your debrief.
           </p>
-          {minutesLeft !== null && capMinutes !== null && <MinutesMeter left={minutesLeft} cap={capMinutes} />}
+          {minutesLeft !== null && capMinutes !== null && <MinutesMeter left={minutesLeft} cap={capMinutes} bought={bought?.minutes} boughtExpiresAt={bought?.expiresAt} />}
           <fieldset className="grid gap-2">
             <legend className="mb-2 w-full border-t border-border pt-4 font-heading text-lg font-extrabold text-brand-deep">How tough should your partner be?</legend>
             {ROLEPLAY_DIFFICULTIES.map((d) => (
