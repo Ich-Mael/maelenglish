@@ -8,6 +8,8 @@ import { connectDB } from "@/lib/db";
 import { canUsePartner, partnerState, recentSessions, scenariosByLesson } from "@/lib/conversation/queries";
 import { ScenarioCard } from "@/components/conversation/scenario-card";
 import { MinutesMeter } from "@/components/conversation/minutes-meter";
+import { SpeakingPacks } from "@/components/shop/speaking-packs";
+import { minutePacks, paymentProvider } from "@/lib/payments/service";
 import { CEFR_LEVELS, THEMES } from "@/lib/lab/meta";
 import { PageSkeleton } from "@/components/learn/ui";
 import { cn } from "cn";
@@ -31,7 +33,7 @@ async function Partner({ searchParams }: { searchParams: Promise<{ niveau?: stri
       </div>
     );
   }
-  const [{ groups, free }, sessions, state] = await Promise.all([scenariosByLesson(me, { level, theme }), recentSessions(me.id), partnerState(me)]);
+  const [{ groups, free }, sessions, state, packs] = await Promise.all([scenariosByLesson(me, { level, theme }), recentSessions(me.id), partnerState(me), me.isStaff ? [] : minutePacks()]);
   const done = sessions.filter((x) => x.status === "debriefed").length;
   const href = (p: { niveau?: string; theme?: string }) => {
     const q = new URLSearchParams({ ...(level ? { niveau: level } : {}), ...(theme ? { theme } : {}), ...p });
@@ -58,6 +60,7 @@ async function Partner({ searchParams }: { searchParams: Promise<{ niveau?: stri
               </h1>
               <p className="max-w-xl text-lg text-ink/80">Practise real work conversations out loud, then get Coach Ish&apos;s feedback: your mistakes corrected, better ways to say it and his tips.</p>
               {state.minutesLeft !== null && state.capMinutes !== null && <MinutesMeter left={state.minutesLeft} cap={state.capMinutes} bought={state.bought?.minutes} boughtExpiresAt={state.bought?.expiresAt} className="max-w-md pt-1" />}
+              {!me.isStaff && <SpeakingPacks packs={packs} available={paymentProvider() !== null} className="pt-1" />}
               <p className="flex flex-wrap gap-2 pt-1 text-sm font-semibold">
                 {done > 0 && <span className="rounded-full border-2 border-coral bg-white px-3 py-0.5 text-coral-dark">{done} conversation{done === 1 ? "" : "s"} done</span>}
               </p>

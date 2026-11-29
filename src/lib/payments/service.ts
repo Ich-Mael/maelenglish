@@ -29,9 +29,15 @@ export function paymentProvider(): PaymentProvider | null {
 }
 
 export type MinutePack = { id: string; minutes: number; priceFcfa: number };
+/** Speaking packs until admins save their own on Admin → Payments (owner prices 2026-11-29). */
+const DEFAULT_PACKS: MinutePack[] = [
+  { id: "m30", minutes: 30, priceFcfa: 10000 },
+  { id: "m60", minutes: 60, priceFcfa: 15000 },
+  { id: "m120", minutes: 120, priceFcfa: 25000 },
+];
 export async function minutePacks(): Promise<MinutePack[]> {
   const s = await AppSettings.findOne({ key: "global" }).select("minutePacks").lean();
-  return (s?.minutePacks ?? [{ id: "m30", minutes: 30, priceFcfa: 2500 }, { id: "m60", minutes: 60, priceFcfa: 4500 }]).map((p) => ({ id: p.id, minutes: p.minutes, priceFcfa: p.priceFcfa }));
+  return (s?.minutePacks ?? DEFAULT_PACKS).map((p) => ({ id: p.id, minutes: p.minutes, priceFcfa: p.priceFcfa }));
 }
 
 /** Admin: up to 4 packs, prices rounded to 5 FCFA (CinetPay). */
