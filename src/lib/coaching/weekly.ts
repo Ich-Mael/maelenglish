@@ -1,4 +1,5 @@
 import { Types } from "mongoose";
+import { isLaunched } from "@/lib/features";
 import { Activity, Coaching, CoachingAssessment, CoachingAssessmentAnswer, CoachingSentence, CoachingSession, CoachingTask, CoachingVocab, Course, DigestLog, User, VocabWord, type CoachingDoc, type CoachingTaskDoc } from "@/models";
 import { coachLabel } from "@/lib/coach-name";
 import { appUrl, sendCoachingEmail } from "@/lib/email";
@@ -96,6 +97,7 @@ export async function setWeeklyEmail(v: Viewer, coachingId: string, on: boolean)
 export async function runCoachingWeekly(now = new Date(), opts: { force?: boolean } = {}) {
   const parts = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: TZ(), weekday: "short", hour: "2-digit", hourCycle: "h23" }).formatToParts(now).map((p) => [p.type, p.value]));
   if (!opts.force && (parts.weekday !== "Mon" || Number(parts.hour) < 8)) return { ran: false, emails: 0 };
+  if (!(await isLaunched("coaching"))) return { ran: false, emails: 0 }; // learners can't open their space yet
   const key = `coaching-weekly:${dayKey(now)}`;
   try {
     await DigestLog.create({ key, sentAt: now });

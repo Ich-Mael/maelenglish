@@ -1,12 +1,11 @@
-import Link from "next/link";
-import { Clock, ShoppingBag } from "lucide-react";
+import { Clock } from "lucide-react";
 import { cn } from "cn";
 
 /*
- * « Talk with Coach Ish » time left: the learner's monthly AI minutes (bar + « 12 of 20 min left
+ * « Talk with Team Ish » time left: the learner's monthly AI minutes (bar + « 12 of 20 min left
  * this month ») and, apart, the minutes they bought (« + 30 bought min · expire 12 Feb ») — used
- * once the monthly ones are spent. Red when little is left. Always a « Buy minutes » link to the
- * Shop (owner decision 2026-11-29). No hooks: server or client.
+ * once the monthly ones are spent. Red when little is left. No « Buy minutes » link (owner decision
+ * 2026-11-30: the Shop is for Story Mode stories). No hooks: server or client.
  *
  * `left` = everything left (monthly + bought), `bought` = the bought part.
  */
@@ -53,8 +52,8 @@ export function MinutesMeter({
           style={{ width: `${pct}%` }}
         />
       </span>
-      <p className={cn("flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs", dark ? "text-white/70" : "text-muted-foreground")}>
-        <span>
+      {(b > 0 || low) && (
+        <p className={cn("text-xs", dark ? "text-white/70" : "text-muted-foreground")}>
           {b > 0 ? (
             <>
               <span className={cn("font-bold tabular-nums", dark ? "text-white" : "text-primary")}>+ {b} bought min</span>
@@ -62,14 +61,11 @@ export function MinutesMeter({
             </>
           ) : total === 0 ? (
             "Your monthly minutes come back on the 1st."
-          ) : low ? (
+          ) : (
             "Almost used up for this month: they come back on the 1st."
-          ) : null}
-        </span>
-        <Link href="/boutique" className={cn("inline-flex items-center gap-1 font-bold underline", dark ? "text-white" : "text-primary")}>
-          <ShoppingBag className="size-3.5" aria-hidden /> Buy minutes
-        </Link>
-      </p>
+          )}
+        </p>
+      )}
     </div>
   );
 }

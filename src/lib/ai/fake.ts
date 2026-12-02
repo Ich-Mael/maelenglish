@@ -222,15 +222,14 @@ export class FakeConversationEngine implements ConversationEngine {
     this.deleted.push(id);
   }
   async signedUrl(id: string) {
-    return `wss://fake.example/convai?agent_id=${id}&token=t${++this.n}`;
+    const conversationId = `conv_f${++this.n}`;
+    return { url: `wss://fake.example/convai?agent_id=${id}&conversation_id=${conversationId}`, conversationId };
   }
   script(conversationId: string, c: Partial<FinishedConversation> & { agentId: string }) {
     this.calls.set(conversationId, { status: "done", transcript: [], durationS: 0, costMicros: null, ...c });
   }
-  async fetchConversation(id: string): Promise<FinishedConversation> {
-    const c = this.calls.get(id);
-    if (!c) throw new Error("ElevenLabs 404: conversation not found");
-    return c;
+  async fetchConversation(id: string): Promise<FinishedConversation | null> {
+    return this.calls.get(id) ?? null;
   }
   audio = new Map<string, Uint8Array>();
   async fetchAudio(id: string) {

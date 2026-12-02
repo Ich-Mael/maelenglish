@@ -170,11 +170,17 @@ export async function updateCoaching(v: Viewer, coachingId: string, raw: Coachin
   await Coaching.updateOne({ _id: coaching._id }, { $set: set });
 }
 
-/** Adds / removes a member (managers and the coach). A coaching keeps at least one member. */
+/**
+ * Adds / removes members. Only admins and account managers add people; the coach may only remove
+ * (audit 2026-12-01: members get the coaching's courses, so adding anyone = free course access).
+ * A coaching keeps at least one member.
+ */
 export async function setMembers(v: Viewer, coachingId: string, memberIds: string[]) {
   const { coaching, role } = await openCoaching(v, coachingId);
   requireCoach(role);
   const members = await checkMembers(memberIds);
+  const current = new Set(coaching.memberIds.map(String));
+  if (!isManager(v) && members.some((m) => !current.has(String(m)))) throw new CoachingError("Only admins and account managers add people to a coaching.");
   await Coaching.updateOne({ _id: coaching._id }, { $set: { memberIds: members, kind: members.length > 1 ? "group" : coaching.kind } });
 }
 
@@ -335,14 +341,23 @@ export async function addTask(v: Viewer, coachingId: string, raw: { kind?: unkno
     const course = Types.ObjectId.isValid(String(raw.courseId)) ? await Course.findById(String(raw.courseId)).select("_id isPublished").lean() : null;
     if (!course) throw new CoachingError("Course not found.");
     courseId = course._id;
-    // The members concerned get the course (enrolment for the coaching's dates, or reactivated).
+    // The members concerned get the course (enrolment for the coaching's dates). An existing
+    // enrolment is left as it is — a suspended one stays suspended unless a manager assigns it.
     const members = forUserId ? [forUserId] : coaching.memberIds;
     for (const m of members) {
-      await Enrollment.updateOne(
-        { userId: m, courseId },
-        { $set: { status: "active", endDate: coaching.endDate ?? null }, $setOnInsert: { startDate: coaching.startDate ?? new Date(), enrolledBy: new Types.ObjectId(v.id) } },
-        { upsert: true },
-      );
+      if (isManager(v)) {
+        await Enrollment.updateOne(
+          { userId: m, courseId },
+          { $set: { status: "active", endDate: coaching.endDate ?? null }, $setOnInsert: { startDate: coaching.startDate ?? new Date(), enrolledBy: new Types.ObjectId(v.id) } },
+          { upsert: true },
+        );
+      } else {
+        await Enrollment.updateOne(
+          { userId: m, courseId },
+          { $setOnInsert: { status: "active", endDate: coaching.endDate ?? null, startDate: coaching.startDate ?? new Date(), enrolledBy: new Types.ObjectId(v.id) } },
+          { upsert: true },
+        );
+      }
     }
   } else {
     const a = Types.ObjectId.isValid(String(raw.activityId)) ? await Activity.findById(String(raw.activityId)).select("type status").lean<ActivityDoc>() : null;

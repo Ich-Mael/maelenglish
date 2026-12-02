@@ -46,7 +46,7 @@ async function Task({ params }: P) {
   if (t.task.kind === "course") redirect(`/apprendre/${t.task.courseId}`);
   const a = t.activity;
   if (!a) notFound();
-  const url = (id: string | null | undefined) => (id ? mediaUrlFor({ id: me.id, isAdmin: me.isStaff }, id).catch(() => null) : Promise.resolve(null));
+  const url = (id: string | null | undefined) => (id ? mediaUrlFor({ id: me.id, isAdmin: me.isAdmin }, id).catch(() => null) : Promise.resolve(null));
 
   const header = (
     <header className="grid gap-2">

@@ -1,5 +1,6 @@
 "use server";
 
+import { FeatureOffError, canUseFeature } from "@/lib/features";
 import { after } from "next/server";
 import { redirect } from "next/navigation";
 import { refresh } from "next/cache";
@@ -20,6 +21,8 @@ const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 async function viewer(): Promise<svc.Viewer> {
   const me = await readCurrentUser();
   if (!me) throw new svc.CoachingError("Your session has expired: sign in again.");
+  // Coached learners use their space once it is launched (staff — coaches — always can).
+  if (!(await canUseFeature(me, "coaching"))) throw new svc.CoachingError(new FeatureOffError().message);
   return { id: me.id, role: me.role };
 }
 function message(e: unknown) {

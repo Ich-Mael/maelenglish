@@ -1,5 +1,6 @@
 "use server";
 
+import { FeatureOffError, canUseFeature } from "@/lib/features";
 import { after } from "next/server";
 import { refresh } from "next/cache";
 import { readCurrentUser } from "@/lib/auth/dal";
@@ -14,6 +15,8 @@ export async function startCheckoutAction(kind: string, itemId: string): Promise
   try {
     const me = await readCurrentUser();
     if (!me) throw new PaymentError("Your session has expired: sign in again.");
+    if (!(await canUseFeature(me, "shop"))) throw new PaymentError(new FeatureOffError().message);
+    if (kind === "story" && !(await canUseFeature(me, "story"))) throw new PaymentError(new FeatureOffError().message);
     if (!PAYMENT_KINDS.includes(kind as PaymentKind)) throw new PaymentError("This item can't be bought.");
     const r = await startCheckout(me.id, kind as PaymentKind, String(itemId).slice(0, 80), { notifyUrl: appUrl("/api/payments/notify"), returnUrl: (tx) => appUrl(`/api/payments/return?tx=${tx}`) });
     return { ok: true, url: r.paymentUrl };

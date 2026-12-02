@@ -5,7 +5,7 @@ import { connection } from "next/server";
 import { actorOf, requireStaff } from "@/lib/admin/context";
 import { can } from "@/lib/admin/permissions";
 import { adminEpisode, rolePlayOptions, unitOptions } from "@/lib/story/admin";
-import { reviewMediaUrl } from "@/lib/media";
+import { contentMediaUrl } from "@/lib/media";
 import { PageHeader } from "@/components/admin/ui";
 import { EpisodeEditor, type EpisodeContent } from "@/components/admin/story/episode-editor";
 import { PageSkeleton } from "@/components/learn/ui";
@@ -22,8 +22,8 @@ async function EpisodePage({ params }: { params: Promise<{ seasonId: string; epi
   const [units, rolePlays, introAudioUrl, backgroundUrl] = await Promise.all([
     unitOptions(),
     rolePlayOptions(),
-    a.episode.intro_media.audio_media_id ? reviewMediaUrl(a.episode.intro_media.audio_media_id).catch(() => null) : null,
-    a.episode.background_media_id ? reviewMediaUrl(a.episode.background_media_id).catch(() => null) : null,
+    a.episode.intro_media.audio_media_id ? contentMediaUrl(a.episode.intro_media.audio_media_id).catch(() => null) : null,
+    a.episode.background_media_id ? contentMediaUrl(a.episode.background_media_id).catch(() => null) : null,
   ]);
   const { id: _id, order: _order, ...content } = a.episode;
   void _id;

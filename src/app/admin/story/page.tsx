@@ -9,7 +9,7 @@ import { actorOf, requireStaff } from "@/lib/admin/context";
 import { can } from "@/lib/admin/permissions";
 import { adminSeasonList } from "@/lib/story/admin";
 import { pricingSettings, measuredCostPerMinute } from "@/lib/story/minutes";
-import { reviewMediaUrl } from "@/lib/media";
+import { contentMediaUrl } from "@/lib/media";
 import { Card, EmptyState, Input, PageHeader, formatFcfa } from "@/components/admin/ui";
 import { AdminForm, Submit } from "@/components/admin/forms";
 import { PricingSettingsForm } from "@/components/admin/story/pricing-settings";
@@ -25,7 +25,7 @@ async function Seasons() {
   if (!can.editStory(a)) redirect("/admin");
   const manage = can.manageStory(a);
   const [seasons, pricing, measured] = await Promise.all([adminSeasonList(), pricingSettings(), measuredCostPerMinute()]);
-  const covers = await Promise.all(seasons.map((s) => (s.coverMediaId ? reviewMediaUrl(s.coverMediaId).catch(() => null) : null)));
+  const covers = await Promise.all(seasons.map((s) => (s.coverMediaId ? contentMediaUrl(s.coverMediaId).catch(() => null) : null)));
 
   return (
     <div className="grid max-w-5xl gap-5">
@@ -130,7 +130,7 @@ async function Seasons() {
               </div>
             </AdminForm>
           </Card>
-          <Card title="Pricing settings" description={`Used for the « Pricing » estimate of every season. ${measured ? `Real cost measured over 30 days: $${measured.usd.toFixed(3)} per conversation minute (${measured.minutes} min).` : `Until enough real usage: the ElevenLabs plan's cost (Talk with Coach Ish budget) if set, else $${pricing.convUsdPerMin.toFixed(3)} per conversation minute.`}`} className="lg:col-span-2">
+          <Card title="Pricing settings" description={`Used for the « Pricing » estimate of every season. ${measured ? `Real cost measured over 30 days: $${measured.usd.toFixed(3)} per conversation minute (${measured.minutes} min).` : `Until enough real usage: the ElevenLabs plan's cost (Talk with Team Ish budget) if set, else $${pricing.convUsdPerMin.toFixed(3)} per conversation minute.`}`} className="lg:col-span-2">
             <PricingSettingsForm initial={pricing} />
           </Card>
         </div>

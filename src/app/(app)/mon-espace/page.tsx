@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { featureStates, linkOpen } from "@/lib/features";
 import { Suspense } from "react";
 import Link from "next/link";
 import { connection } from "next/server";
@@ -48,6 +49,9 @@ async function Space() {
   await connection();
   const me = await requireUser("/mon-espace");
   await connectDB();
+  // Features not launched yet (Admin → Features): their cards and to-dos are left out for learners.
+  const states = await featureStates();
+  const open = (href: string) => linkOpen(states, me.isStaff, href);
   const [stats, week, badges, toRedo, waiting, words, due, talks, lastTalk, balance, storyProfile, episodesDone] = await Promise.all([
     statsFor(me.id),
     xpByDay(me.id, 7),
@@ -127,11 +131,13 @@ async function Space() {
     minutesLeft > 0
       ? {
           href: "/partenaire",
-          label: `Talk with Coach Ish · ${minutesLeft} min left`,
+          label: `Talk with Team Ish · ${minutesLeft} min left`,
           icon: MessagesSquare,
         }
       : null,
-  ].filter((x): x is Todo => !!x);
+  ]
+    .filter((x): x is Todo => !!x)
+    .filter((t) => open(t.href));
 
   const tiles: Tile[] = [
     ...(coachings.length
@@ -182,6 +188,8 @@ async function Space() {
       tone: "white",
     },
   ];
+
+  const shownTiles = tiles.filter((t) => open(t.href));
 
   return (
     <div className="mx-auto grid max-w-5xl gap-6">
@@ -298,6 +306,7 @@ async function Space() {
       )}
 
       {/* Story Mode: its own card (a product of its own, not one area among others). */}
+      {open("/histoire") && (
       <Link
         href="/histoire"
         className="group relative grid items-center gap-5 overflow-clip rounded-[2rem] bg-white p-5 shadow-[0_1px_2px_rgb(20_31_77/0.06),0_24px_48px_-20px_rgb(20_31_77/0.3)] ring-1 ring-primary/10 transition hover:-translate-y-0.5 hover:ring-primary/30 motion-reduce:transition-none sm:grid-cols-[auto_1fr_auto] sm:p-7"
@@ -325,10 +334,11 @@ async function Space() {
           {storyProfile ? "Continue" : "Discover"} <ArrowRight className="size-5" aria-hidden />
         </span>
       </Link>
+      )}
 
       {/* One card per area. */}
       <ul className="grid gap-4 sm:grid-cols-2">
-        {tiles.map((t) =>
+        {shownTiles.map((t) =>
           t.tone === "coach" ? (
             // Talk with Coach Ish: the flagship, in its own colours (coral « … with » + blue « Coach Ish », his portrait).
             <li key={t.href}>
@@ -341,7 +351,7 @@ async function Space() {
                 <img src="/images/coach-ish-256.webp" alt="" width={56} height={56} className="relative size-14 shrink-0 rounded-full object-cover ring-[3px] ring-coral ring-offset-2" />
                 <span className="relative grid min-w-0 flex-1 gap-1">
                   <span className="text-lg leading-tight font-extrabold">
-                    <span className="text-coral-dark">My Conversation with</span> <span className="text-primary">Coach Ish</span>
+                    <span className="text-coral-dark">My Conversations with</span> <span className="text-primary">Team Ish</span>
                   </span>
                   <span className="text-sm text-ink/70">{t.text}</span>
                   <span className="mt-1 text-sm font-bold text-primary">{t.stat}</span>

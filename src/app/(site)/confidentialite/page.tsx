@@ -91,7 +91,7 @@ export default function PrivacyPage() {
               demander leur suppression à tout moment.
             </li>
             <li>
-              <strong>Conversations avec le partenaire IA (« Talk with Coach Ish »)</strong> : pendant une conversation, votre voix est
+              <strong>Conversations avec le partenaire IA (« Talk with Team Ish »)</strong> : pendant une conversation, votre voix est
               transmise en direct au service ElevenLabs, qui la transcrit et fait répondre l&apos;IA (modèle d&apos;Anthropic) ; ElevenLabs
               conserve la conversation selon ses propres règles. Les appels sont enregistrés (vous en êtes informé(e) avant de
               commencer) : nous gardons sur votre compte l&apos;enregistrement audio (stocké chez Cloudflare R2), la transcription
@@ -114,7 +114,7 @@ export default function PrivacyPage() {
               <strong>Mode histoire (« Story Mode »)</strong> : nous gardons votre personnage (nom choisi, métier, pays, avatar dessiné —
               aucune photo), votre progression dans les saisons et ce que les personnages retiennent de vous (jamais de données sensibles ;
               vous pouvez supprimer chaque information depuis la page de la saison). Les leçons et activités sont celles des cours, et les
-              conversations avec les personnages fonctionnent comme « Talk with Coach Ish » (voir ci-dessous).
+              conversations avec les personnages fonctionnent comme « Talk with Team Ish » (voir ci-dessous).
             </li>
             <li>
               <strong>Exercices de prononciation (« Répétez après Coach Ish »)</strong> : nous n&apos;enregistrons pas votre voix sur nos serveurs.

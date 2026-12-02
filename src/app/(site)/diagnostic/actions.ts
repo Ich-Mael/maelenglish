@@ -4,12 +4,19 @@ import { after } from "next/server";
 import { connectDB } from "@/lib/db";
 import { clientIp } from "@/lib/auth/session";
 import { hitRateLimit } from "@/lib/auth/service";
+import { readCurrentUser } from "@/lib/auth/dal";
+import { canUseFeature } from "@/lib/features";
+
+const CLOSED = "Le diagnostic n'est pas encore ouvert : revenez bientôt.";
+/** Open to everyone once launched (Admin → Features), to signed-in staff before. */
+const open = async () => canUseFeature(await readCurrentUser(), "diagnostic");
 import { DiagnosticError, emailReport, getDiagnostic, saveProgress, startDiagnostic, submitDiagnostic, type DiagnosticResult, type LeadInput } from "@/lib/diagnostic/service";
 
 /* Public learning-path diagnostic (DIAGNOSTIC_SPEC.md): no account needed, rate-limited per IP. Leads stay in the platform (Admin → Diagnostics): no email to admins (owner decision 2026-11-23). */
 
 export async function startDiagnosticAction(utm: { source?: string; medium?: string; campaign?: string }): Promise<{ ok: true; token: string } | { ok: false; error: string }> {
   await connectDB();
+  if (!(await open())) return { ok: false, error: CLOSED };
   const rl = await hitRateLimit(`diag-start:${await clientIp()}`, 20, 3600_000);
   if (!rl.allowed) return { ok: false, error: "Trop de diagnostics commencés : réessayez dans une heure." };
   return { ok: true, ...(await startDiagnostic(utm)) };
@@ -18,6 +25,7 @@ export async function startDiagnosticAction(utm: { source?: string; medium?: str
 export async function saveDiagnosticAction(token: string, answers: unknown, section: number): Promise<{ ok: boolean }> {
   try {
     await connectDB();
+    if (!(await open())) return { ok: false };
     await saveProgress(token, answers, section);
     return { ok: true };
   } catch {
@@ -28,6 +36,7 @@ export async function saveDiagnosticAction(token: string, answers: unknown, sect
 export async function submitDiagnosticAction(token: string, answers: unknown, lead: LeadInput): Promise<{ ok: true; result: DiagnosticResult } | { ok: false; error: string; field?: string }> {
   try {
     await connectDB();
+    if (!(await open())) return { ok: false, error: CLOSED };
     const rl = await hitRateLimit(`diag-submit:${await clientIp()}`, 8, 3600_000);
     if (!rl.allowed) return { ok: false, error: "Trop de rapports demandés : réessayez dans une heure." };
     // Backstop for the whole site: each report is a paid AI call and an email to the address typed.

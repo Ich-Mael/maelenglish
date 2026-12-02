@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { WhenUsable } from "@/components/features/feature-gate";
 import { Suspense } from "react";
 import Link from "next/link";
 import { connection } from "next/server";
@@ -38,7 +39,7 @@ async function Catalogue() {
   const [ents, done, covers] = await Promise.all([
     StoryEntitlement.find({ userId: me.id }).lean(),
     EpisodeProgress.aggregate<{ _id: string; n: number }>([{ $match: { userId: profile.userId, status: "completed" } }, { $group: { _id: "$storyId", n: { $sum: 1 } } }]),
-    Promise.all(seasons.map((s) => (s.coverMediaId ? mediaUrlFor({ id: me.id, isAdmin: me.isStaff }, s.coverMediaId).catch(() => null) : null))),
+    Promise.all(seasons.map((s) => (s.coverMediaId ? mediaUrlFor({ id: me.id, isAdmin: me.isAdmin }, s.coverMediaId).catch(() => null) : null))),
   ]);
   const entitled = (slug: string) => viewer.isStaff || ents.some((e) => e.storyId === slug && (!e.expiresAt || e.expiresAt > now));
   const rows = seasons.map((s, i) => ({ s, cover: covers[i], entitled: entitled(s.id), episodes: storyEpisodes(s).length, done: done.find((d) => d._id === s.id)?.n ?? 0 }));
@@ -143,9 +144,11 @@ async function Catalogue() {
             ))}
           </div>
           <div className="flex flex-wrap items-center gap-3">
-            <Link href="/boutique" className="inline-flex items-center gap-2 rounded-2xl border-2 border-coral bg-white px-5 py-2.5 text-[19px] font-bold text-coral shadow-[0_4px_0_0_var(--color-coral)] hover:bg-coral-soft">
-              Buy a season
-            </Link>
+            <WhenUsable feature="shop">
+              <Link href="/boutique" className="inline-flex items-center gap-2 rounded-2xl border-2 border-coral bg-white px-5 py-2.5 text-[19px] font-bold text-coral shadow-[0_4px_0_0_var(--color-coral)] hover:bg-coral-soft">
+                Buy a season
+              </Link>
+            </WhenUsable>
             <a href={waLink("Bonjour, je voudrais accéder au mode histoire MaelEnglish.")} target="_blank" rel="noopener" className="inline-flex items-center gap-1.5 text-sm font-semibold text-primary hover:underline">
               <MessageCircle className="size-4" /> Ask us on WhatsApp
             </a>

@@ -120,6 +120,9 @@ describe("AI metering", () => {
     await updateAccount(actor, String(u._id), { ...base, aiMonthlyMinutes: null });
     expect(await monthlyCapSeconds(String(u._id))).toBe(2700);
     await expect(updateAccount(actor, String(u._id), { ...base, aiMonthlyMinutes: -5 })).rejects.toThrow(/AI minutes/);
+    // Account managers can't change AI minutes (admin setting — audit 2026-12-01).
+    await updateAccount({ _id: admin._id, role: "account-manager" as const }, String(u._id), { ...base, aiMonthlyMinutes: 9000 });
+    expect(await monthlyCapSeconds(String(u._id))).toBe(2700);
   });
 });
 

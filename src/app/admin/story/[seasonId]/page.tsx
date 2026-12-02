@@ -9,7 +9,7 @@ import { episodeOf, playable } from "@/lib/story/content";
 import { episodeProblems } from "@/lib/story/checks";
 import { seasonEstimate } from "@/lib/story/minutes";
 import { conversationEngine } from "@/lib/ai";
-import { reviewMediaUrl } from "@/lib/media";
+import { contentMediaUrl } from "@/lib/media";
 import type { Scene } from "@/lib/story/schema";
 import { PageHeader } from "@/components/admin/ui";
 import { SeasonEditor } from "@/components/admin/story/season-editor";
@@ -30,7 +30,7 @@ async function Season({ params }: { params: Promise<{ seasonId: string }> }) {
     seasonEstimate(season),
     (conversationEngine()?.listVoices() ?? Promise.resolve([])).catch(() => []),
     adminSeasonList(),
-    doc.coverMediaId ? reviewMediaUrl(String(doc.coverMediaId)).catch(() => null) : null,
+    doc.coverMediaId ? contentMediaUrl(String(doc.coverMediaId)).catch(() => null) : null,
   ]);
   const episodes = data.episodes.map((e) => {
     const ep = episodeOf(e);

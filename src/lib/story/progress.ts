@@ -1,7 +1,7 @@
 /*
  * Story Mode progression rules (pure, shared). Episodes unlock in order inside a season; the 3
  * stages of an episode unlock in order (owner decision 2026-11-23): the video, « learn & practise »
- * (the lessons and Lab activities of a course unit), then the conversation (a Talk with Coach Ish
+ * (the lessons and Lab activities of a course unit), then the conversation (a Talk with Team Ish
  * role-play whose debrief score proves mastery). After 2 conversations below the pass score
  * « Continue anyway » marks it completed_with_review, so no learner is ever stuck.
  */

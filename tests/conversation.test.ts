@@ -12,9 +12,9 @@ import { cleanContent, contentProblem } from "@/lib/lab/content";
 import { minutesBalance, usedSecondsThisMonth } from "@/lib/ai/metering";
 import { setAiServicesForTests, type Debrief, type FeedbackService } from "@/lib/ai";
 import { FakeConversationEngine, FakeFeedbackService } from "@/lib/ai/fake";
-import { agentBody, parseConversation } from "@/lib/ai/elevenlabs";
+import { agentBody, conversationIdOf, parseConversation } from "@/lib/ai/elevenlabs";
 import { agentSpec, rolePlayPrompt } from "@/lib/conversation/prompt";
-import { attachRolePlay, cleanDebrief, debriefScore, finishRolePlay, rolePlayHelp, startRolePlay } from "@/lib/conversation/service";
+import { attachRolePlay, cleanDebrief, debriefScore, finishRolePlay, rolePlayHelp, settleStaleSessions, startRolePlay } from "@/lib/conversation/service";
 import type { RolePlayContent } from "@/lib/lab/types";
 
 let mongo: MongoMemoryServer;
@@ -29,6 +29,9 @@ afterAll(async () => {
   await mongoose.disconnect();
   await mongo?.stop();
 });
+/** The call id the server got with the signed URL (the fake numbers them; tests pick readable ones). */
+const bindCall = (sessionId: string, id: string) => ConversationSession.updateOne({ _id: sessionId }, { $set: { providerConversationId: id } });
+
 beforeEach(async () => {
   engine = new FakeConversationEngine();
   setAiServicesForTests({ feedback: new FakeFeedbackService(), conversation: engine });
@@ -119,8 +122,9 @@ describe("role-play sessions", () => {
     const [u, a] = [await learner(), await scenario()];
     const s = await startRolePlay(u, { activity: a, difficulty: 2 });
     const agentId = (await ConversationSession.findById(s.sessionId))!.agentId;
-    await attachRolePlay(u, s.sessionId, "conv_123");
+    await bindCall(s.sessionId, "conv_123");
     await expect(attachRolePlay(u, s.sessionId, "conv_other")).rejects.toThrow(/ended/);
+    await bindCall(s.sessionId, "conv_123");
     engine.script("conv_123", { agentId, transcript: talk, durationS: 95, costMicros: null });
     const done = await finishRolePlay(u, s.sessionId, { activity: a, waitMs: 0 });
     expect(done.status).toBe("debriefed");
@@ -137,7 +141,7 @@ describe("role-play sessions", () => {
   it("refuses a call from another agent, fails without a call, keeps a too-short call without debrief", async () => {
     const [u, a] = [await learner(), await scenario()];
     const s = await startRolePlay(u, { activity: a, difficulty: 2 });
-    await attachRolePlay(u, s.sessionId, "conv_x");
+    await bindCall(s.sessionId, "conv_x");
     engine.script("conv_x", { agentId: "someone_else", transcript: talk, durationS: 60 });
     expect((await finishRolePlay(u, s.sessionId, { activity: a, waitMs: 0 })).status).toBe("failed");
 
@@ -146,7 +150,7 @@ describe("role-play sessions", () => {
 
     const s3 = await startRolePlay(u, { activity: a, difficulty: 2 });
     const agentId = (await ConversationSession.findById(s3.sessionId))!.agentId;
-    await attachRolePlay(u, s3.sessionId, "conv_short");
+    await bindCall(s3.sessionId, "conv_short");
     engine.script("conv_short", { agentId, transcript: talk.slice(0, 2), durationS: 10 });
     const short = await finishRolePlay(u, s3.sessionId, { activity: a, waitMs: 0 });
     expect([short.status, short.debrief]).toEqual(["ended", null]);
@@ -157,7 +161,7 @@ describe("role-play sessions", () => {
     const [u, a] = [await learner(), await scenario()];
     const s = await startRolePlay(u, { activity: a, difficulty: 2 });
     const agentId = (await ConversationSession.findById(s.sessionId))!.agentId;
-    await attachRolePlay(u, s.sessionId, "conv_9");
+    await bindCall(s.sessionId, "conv_9");
     engine.script("conv_9", { agentId, transcript: talk, durationS: 60 });
     const fake = new FakeFeedbackService();
     let calls = 0;
@@ -174,11 +178,50 @@ describe("role-play sessions", () => {
     const [u, a] = [await learner(), await scenario()];
     const s = await startRolePlay(u, { activity: a, difficulty: 2 });
     const agentId = (await ConversationSession.findById(s.sessionId))!.agentId;
-    await attachRolePlay(u, s.sessionId, "conv_lost");
+    await bindCall(s.sessionId, "conv_lost");
     engine.script("conv_lost", { agentId, transcript: talk, durationS: 120 });
     await startRolePlay(u, { activity: a, difficulty: 2 });
     expect(await AiUsage.countDocuments({ userId: u, kind: "conversation" })).toBe(1);
     expect((await ConversationSession.findById(s.sessionId))!.status).toBe("debriefed");
+  });
+
+  it("binds the call id at start: the browser can't hide or swap the call (audit 2026-12-01)", async () => {
+    expect(conversationIdOf("wss://api.elevenlabs.io/v1/convai/conversation?agent_id=a&conversation_signature=x&conversation_id=conv_42ab")).toBe("conv_42ab");
+    expect(conversationIdOf("wss://x/y?agent_id=a", "conv_field")).toBe("conv_field");
+    expect(conversationIdOf("not a url")).toBe("");
+    const [u, a] = [await learner(), await scenario()];
+    const t0 = new Date("2026-11-22T10:00:00Z");
+    const s = await startRolePlay(u, { activity: a, difficulty: 2 }, t0);
+    const row = (await ConversationSession.findById(s.sessionId))!;
+    expect(s.signedUrl).toContain(row.providerConversationId);
+    // Reported « failed » before talking, then the single-use link is used anyway.
+    const early = await finishRolePlay(u, s.sessionId, { activity: a, waitMs: 0 }, t0);
+    expect(early.status).toBe("failed");
+    expect(await AiUsage.countDocuments({ userId: u, kind: "conversation" })).toBe(0);
+    engine.script(row.providerConversationId, { agentId: row.agentId, transcript: talk, durationS: 280 });
+    expect((await settleStaleSessions(new Date(t0.getTime() + 5 * 60_000))).settled).toBe(0); // not yet
+    await settleStaleSessions(new Date(t0.getTime() + 25 * 60_000));
+    expect(await AiUsage.findOne({ userId: u, kind: "conversation" }).lean()).toMatchObject({ seconds: 280 });
+    expect((await ConversationSession.findById(s.sessionId))!.status).toBe("debriefed");
+    // A link never used: looked at once, nothing charged.
+    const s2 = await startRolePlay(u, { activity: a, difficulty: 2 }, t0);
+    await finishRolePlay(u, s2.sessionId, { activity: a, waitMs: 0 }, t0);
+    await settleStaleSessions(new Date(t0.getTime() + 25 * 60_000));
+    expect((await ConversationSession.findById(s2.sessionId))!.recheckAt).toBeNull();
+    expect(await AiUsage.countDocuments({ userId: u, kind: "conversation" })).toBe(1);
+  });
+
+  it("allows one call at a time", async () => {
+    const [u, a] = [await learner(), await scenario()];
+    const s = await startRolePlay(u, { activity: a, difficulty: 2 });
+    const row = (await ConversationSession.findById(s.sessionId))!;
+    engine.script(row.providerConversationId, { agentId: row.agentId, status: "processing", transcript: talk.slice(0, 1), durationS: 20 });
+    await expect(startRolePlay(u, { activity: a, difficulty: 2 })).rejects.toThrow(/already have a call/);
+    expect(await AiUsage.countDocuments({ userId: u, kind: "conversation" })).toBe(0);
+    // Once it ended, the next one starts and the first is metered.
+    engine.script(row.providerConversationId, { agentId: row.agentId, transcript: talk, durationS: 90 });
+    await startRolePlay(u, { activity: a, difficulty: 2 });
+    expect(await AiUsage.findOne({ userId: u, kind: "conversation" }).lean()).toMatchObject({ seconds: 90 });
   });
 
   it("gives help suggestions during the call only", async () => {
@@ -247,7 +290,7 @@ describe("Talk with Coach Ish budget (shared ElevenLabs plan)", () => {
     expect(s.limitS).toBe(300); // the scenario's 5 minutes, within the 10 bought
     const row = (await ConversationSession.findById(s.sessionId))!;
     expect(row.boughtOnly).toBe(true);
-    await attachRolePlay(u, s.sessionId, "conv_paid");
+    await bindCall(s.sessionId, "conv_paid");
     engine.script("conv_paid", { agentId: row.agentId, transcript: talk, durationS: 120 });
     const usedBefore = await usedSecondsThisMonth(u, now);
     await finishRolePlay(u, s.sessionId, { activity: a, waitMs: 0 }, now);
@@ -264,7 +307,7 @@ describe("Talk with Coach Ish budget (shared ElevenLabs plan)", () => {
     const [u, a] = [await learner(), await scenario()];
     const s = await startRolePlay(u, { activity: a, difficulty: 2 });
     const agentId = (await ConversationSession.findById(s.sessionId))!.agentId;
-    await attachRolePlay(u, s.sessionId, "conv_cost");
+    await bindCall(s.sessionId, "conv_cost");
     engine.script("conv_cost", { agentId, transcript: talk, durationS: 120, costMicros: 999_999 });
     const done = await finishRolePlay(u, s.sessionId, { activity: a, waitMs: 0 });
     expect(done.costMicros).toBe(Math.round(2 * Math.round((37.13 * 1e6 * 455) / 600000)));
@@ -276,7 +319,7 @@ describe("call recordings (copied to our storage, deleted by admins only)", () =
     const [u, a] = [await learner(), await scenario()];
     const s = await startRolePlay(u, { activity: a, difficulty: 2 });
     const agentId = (await ConversationSession.findById(s.sessionId))!.agentId;
-    await attachRolePlay(u, s.sessionId, "conv_rec");
+    await bindCall(s.sessionId, "conv_rec");
     engine.script("conv_rec", { agentId, transcript: talk, durationS: 60 });
     await finishRolePlay(u, s.sessionId, { activity: a, waitMs: 0 });
 

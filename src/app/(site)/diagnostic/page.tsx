@@ -1,3 +1,4 @@
+import { FeatureGate } from "@/components/features/feature-gate";
 import type { Metadata } from "next";
 import { HeartHandshake, ListChecks, Sparkles } from "lucide-react";
 import { Container, Pill } from "@/components/site/ui";
@@ -19,7 +20,9 @@ const PROMISES = [
 
 /** Learning-path diagnostic (owner spec DIAGNOSTIC_SPEC.md, 2026-11-23): public, no account. */
 export default function DiagnosticPage() {
+  // Gated here, not in a layout: emailed report links (/diagnostic/rapport/…) keep working.
   return (
+    <FeatureGate feature="diagnostic" locale="fr">
     <section className="bg-[#F0F4FB] py-10 sm:py-16">
       <Container className="grid items-start gap-10 lg:grid-cols-[1fr_0.55fr]">
         <div className="grid gap-6">
@@ -46,5 +49,6 @@ export default function DiagnosticPage() {
         </aside>
       </Container>
     </section>
+    </FeatureGate>
   );
 }

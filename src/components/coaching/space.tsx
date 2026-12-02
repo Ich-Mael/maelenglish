@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { WhenUsable } from "@/components/features/feature-gate";
 import { BarChart3, BookOpen, CalendarClock, CheckCircle2, ChevronRight, Languages, Library, ExternalLink, FileText, Flag, GraduationCap, Headphones, Link2, ListChecks, MessagesSquare, Mic, PlayCircle, Settings, Target, TextCursorInput, Users, Video } from "lucide-react";
 import type { Viewer } from "@/lib/coaching/service";
 import { assignOptions, loadSpace, loadSubmissions, loadThread, type Space } from "@/lib/coaching/queries";
@@ -27,7 +28,7 @@ export const TABS = ["overview", "goals", "vocabulary", "tasks", "sessions", "li
 export type Tab = (typeof TABS)[number];
 const TAB_LABEL: Record<Tab, string> = { overview: "Overview", vocabulary: "Daily vocabulary", goals: "Goals", feedback: "Feedback", tasks: "Tasks", sessions: "Sessions", library: "Learning space", progress: "Progress", settings: "Settings" };
 const TAB_ICON = { overview: Flag, vocabulary: Languages, goals: Target, feedback: MessagesSquare, tasks: ListChecks, sessions: Video, library: Library, progress: BarChart3, settings: Settings };
-const TASK_LABEL: Record<string, string> = { lab: "Practice", challenge: "Speaking challenge", roleplay: "Talk with Coach Ish", course: "Course" };
+const TASK_LABEL: Record<string, string> = { lab: "Practice", challenge: "Speaking challenge", roleplay: "Talk with Team Ish", course: "Course" };
 const TASK_ICON = { lab: PlayCircle, challenge: Mic, roleplay: MessagesSquare, course: BookOpen };
 
 const card = "rounded-3xl border-2 border-border bg-card p-4 sm:p-5";
@@ -538,13 +539,17 @@ function ReviewCard({ saved, due }: { saved: number; due: number }) {
         <p className="text-sm text-muted-foreground">{saved ? "They come back in your vocabulary tests: the next day, then after 3, 7, 14 and 30 days." : "Each expression you write a sentence with goes into your notebook and comes back in your vocabulary tests."}</p>
       </div>
       {due > 0 ? (
-        <Link href="/vocabulaire/test" className="inline-flex h-11 items-center gap-2 rounded-xl bg-primary px-4 text-sm font-bold text-white shadow-[0_4px_0_0_var(--color-brand-dark)]">
-          Test my words <ChevronRight className="size-4" aria-hidden />
-        </Link>
+        <WhenUsable feature="vocabulary">
+          <Link href="/vocabulaire/test" className="inline-flex h-11 items-center gap-2 rounded-xl bg-primary px-4 text-sm font-bold text-white shadow-[0_4px_0_0_var(--color-brand-dark)]">
+            Test my words <ChevronRight className="size-4" aria-hidden />
+          </Link>
+        </WhenUsable>
       ) : saved > 0 ? (
-        <Link href="/carnet" className="inline-flex h-11 items-center gap-2 rounded-xl border-2 border-border bg-white px-4 text-sm font-bold text-brand-deep hover:border-primary/40">
-          My notebook <ChevronRight className="size-4" aria-hidden />
-        </Link>
+        <WhenUsable feature="dictionary">
+          <Link href="/carnet" className="inline-flex h-11 items-center gap-2 rounded-xl border-2 border-border bg-white px-4 text-sm font-bold text-brand-deep hover:border-primary/40">
+            My notebook <ChevronRight className="size-4" aria-hidden />
+          </Link>
+        </WhenUsable>
       ) : null}
     </div>
   );
@@ -894,8 +899,10 @@ async function SettingsTab({ s, viewer }: { s: Space; viewer: Viewer }) {
       </section>
       <section className={cn(card, "grid content-start gap-3")}>
         <SectionTitle icon={Users}>People coached</SectionTitle>
-        <p className="text-sm text-muted-foreground">Add people to turn it into a group coaching. Members see each other&apos;s first names only.</p>
-        <MembersEditor coachingId={String(c._id)} members={s.members.map((m) => ({ id: m.id, fullName: m.fullName }))} />
+        <p className="text-sm text-muted-foreground">
+          {manager ? "Add people to turn it into a group coaching." : "Only admins and account managers add people; you can remove someone."} Members see each other&apos;s first names only.
+        </p>
+        <MembersEditor coachingId={String(c._id)} members={s.members.map((m) => ({ id: m.id, fullName: m.fullName }))} canAdd={manager} />
       </section>
     </div>
   );

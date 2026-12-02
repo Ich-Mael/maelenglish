@@ -1,3 +1,5 @@
+import { DB_VAR, dbUri } from "@/lib/db-uri";
+
 /**
  * Startup configuration check (Node.js runtime only — loaded by instrumentation.ts).
  * Refuses to start without a database (or with the AfroHK one) and warns about
@@ -9,8 +11,10 @@ export function checkConfig() {
     console.error(`[config] ${msg}`);
     if (prod) process.exit(1);
   };
-  if (!process.env.APP_DB) fail("APP_DB manquant : définissez l'adresse de la base MongoDB MaelEnglish.");
-  else if (/afrohk/i.test(process.env.APP_DB)) fail("APP_DB pointe vers la base AfroHK : utilisez la base MaelEnglish dédiée.");
+  // APP_DB_PROD in production, APP_DB in development (src/lib/db-uri.ts).
+  const db = dbUri();
+  if (!db) fail(`${DB_VAR} manquant : définissez l'adresse de la base MongoDB MaelEnglish${prod ? " de production" : " de développement"}.`);
+  else if (/afrohk/i.test(db)) fail(`${DB_VAR} pointe vers la base AfroHK : utilisez la base MaelEnglish dédiée.`);
   if (!prod) return;
 
   const warn = (msg: string) => console.warn(`[config] ${msg}`);
@@ -35,8 +39,11 @@ export function checkConfig() {
   if (!process.env.ANTHROPIC_API_KEY) {
     warn("ANTHROPIC_API_KEY non configuré : les activités d'expression écrite ne peuvent pas être corrigées par Claude.");
   }
+  if (prod && !process.env.ORIGIN_SECRET) {
+    warn("ORIGIN_SECRET non configuré : les limites par adresse IP (connexion, mot de passe oublié, inscription, diagnostic) peuvent être contournées en appelant directement l'adresse onrender.com. Ajoutez une règle Cloudflare qui envoie l'en-tête x-origin-secret, puis la même valeur dans ORIGIN_SECRET.");
+  }
   if (!process.env.ELEVENLABS_API_KEY) {
-    warn("ELEVENLABS_API_KEY non configuré : le partenaire de conversation IA (Talk with Coach Ish) n'est pas disponible.");
+    warn("ELEVENLABS_API_KEY non configuré : le partenaire de conversation IA (Talk with Team Ish) n'est pas disponible.");
   }
   if (!process.env.DAILY_API_KEY) {
     warn("DAILY_API_KEY non configuré : les séances de coaching en direct utilisent le lien de secours (Zoom / Meet) du coaching.");

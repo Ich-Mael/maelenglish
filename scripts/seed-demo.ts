@@ -12,6 +12,7 @@
  * (logged), so the unit stays hidden from learners until they exist — as the unit rules require.
  */
 import mongoose from "mongoose";
+import { DB_VAR, dbUri } from "../src/lib/db-uri";
 import { existsSync, readFileSync } from "node:fs";
 import { Activity, ChallengeSubmission, Course, Enrollment, LabAttempt, LabMistake, Module, QuizAttempt, Step, StepProgress, Unit, User, UserBadge, UserStats, XpEvent } from "../src/models";
 import { setPassword } from "../src/lib/auth/service";
@@ -20,8 +21,8 @@ import { isActivityType } from "../src/lib/lab/types";
 
 for (const f of [".env.local", ".env"]) if (existsSync(f)) process.loadEnvFile(f); // .env.local wins (no override)
 
-const uri = process.env.APP_DB;
-if (!uri) throw new Error("APP_DB manquant (.env.local).");
+const uri = dbUri(); // APP_DB (development) — APP_DB_PROD only with NODE_ENV=production
+if (!uri) throw new Error(`${DB_VAR} manquant (.env.local).`);
 if (/afrohk/i.test(uri)) {
   console.error("Refus : APP_DB pointe vers la base AfroHK. Utilisez une base MaelEnglish dédiée dans .env.local.");
   process.exit(1);

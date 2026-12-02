@@ -59,7 +59,7 @@ const objectId = z.string().regex(/^[a-f0-9]{24}$/, "pick an item");
 
 /**
  * An episode (owner decision 2026-11-23): a video of the situation → the lessons and Lab
- * activities of an existing course unit (learn & practise) → a « Talk with Coach Ish » role-play
+ * activities of an existing course unit (learn & practise) → a « Talk with Team Ish » role-play
  * (a Lab « role_play » activity) played by one of the season's characters, whose debrief score
  * proves mastery. `unit_id` / `role_play_id` stay "" in a draft until picked.
  */

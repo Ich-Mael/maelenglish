@@ -17,7 +17,7 @@ export const metadata: Metadata = { title: "How Story Mode works" };
 const STAGES: { icon: LucideIcon; title: string; text: string; tone: string }[] = [
   { icon: Clapperboard, title: "1. Watch", text: "A short video of the situation the learner is about to live (arriving at the airport, meeting a neighbour, a taxi ride…). Until it's filmed, learners see « Video coming soon » and continue.", tone: "from-brand-deep to-brand-dark" },
   { icon: Dumbbell, title: "2. Learn & practise", text: "The lessons and Lab activities of an existing course unit, in the unit's order, played with the usual screens. Nothing to rewrite: you pick the unit. Progress also counts in the course.", tone: "from-primary to-brand-deep" },
-  { icon: MessagesSquare, title: "3. Talk", text: "A Talk with Coach Ish call with a story character (their name, personality, voice and avatar). The debrief score is the proof of mastery: at the pass score (60 by default) the story goes on.", tone: "from-coral-dark to-brand-deep" },
+  { icon: MessagesSquare, title: "3. Talk", text: "A Talk with Team Ish call with a story character (their name, personality, voice and avatar). The debrief score is the proof of mastery: at the pass score (60 by default) the story goes on.", tone: "from-coral-dark to-brand-deep" },
 ];
 
 const STEPS: { icon: LucideIcon; title: string; body: React.ReactNode }[] = [
@@ -62,7 +62,7 @@ const STEPS: { icon: LucideIcon; title: string; body: React.ReactNode }[] = [
     title: "Prepare the conversation",
     body: (
       <>
-        Pick the character and an existing Lab <b>AI role-play</b>, or click « Create a conversation for this episode »: a Lab draft pre-filled from the character opens. Write the learner&apos;s goals, the opening line and the useful phrases (they go into the learner&apos;s notebook), then mark it <b>ready</b> in the Lab. Set the debrief score needed. Conversations made for a season stay in Story Mode (they aren&apos;t on the free Talk with Coach Ish page).
+        Pick the character and an existing Lab <b>AI role-play</b>, or click « Create a conversation for this episode »: a Lab draft pre-filled from the character opens. Write the learner&apos;s goals, the opening line and the useful phrases (they go into the learner&apos;s notebook), then mark it <b>ready</b> in the Lab. Set the debrief score needed. Conversations made for a season stay in Story Mode (they aren&apos;t on the free Talk with Team Ish page).
       </>
     ),
   },
@@ -99,7 +99,7 @@ const FAQ: { q: string; a: string }[] = [
   { q: "What does the learner see?", a: "« My Learning Space » → Story Mode: they create their character once (name, job, country, avatar), then see their seasons and the others with their price. A season shows the city map, « Continue the story », the episodes and their conversation time left. Each episode: intro scene → video → lessons and activities → conversation → outro scene." },
   { q: "Which unit activities are played?", a: "Lessons and the practice Lab activities (listening, gaps, matching, sentence builder, true / false, complete the words, repeat after, dictation). The unit's speaking challenge, writing tasks and role-plays are left out: the episode's conversation replaces them." },
   { q: "What if the learner fails the conversation?", a: "They read the debrief and try again. After 2 tries below the pass score, « Continue anyway » lets them go on, so nobody is stuck." },
-  { q: "What happens when the minutes run out?", a: "The season's minutes count only its conversations (not the monthly Talk with Coach Ish minutes). When they're used up, the call can't start: the learner can continue the story anyway, or you add extra minutes on their page." },
+  { q: "What happens when the minutes run out?", a: "The season's minutes count only its conversations (not the monthly Talk with Team Ish minutes). When they're used up, the call can't start: the learner can continue the story anyway, or you add extra minutes on their page." },
   { q: "What do the characters remember?", a: "The learner's job, country and a few facts from the story. Learners see this list on the season page and can delete anything. Sensitive data is never kept." },
   { q: "Can I reuse a season file?", a: "Yes: « Export JSON » on a season, « Import JSON » on the Story Mode page (tick « Replace » to update a season with the same short name — learner progress is kept)." },
 ];
@@ -110,7 +110,7 @@ async function Guide() {
   if (!can.editStory(actorOf(me))) redirect("/admin");
   return (
     <div className="grid max-w-5xl gap-6">
-      <PageHeader title="How Story Mode works" back={{ href: "/admin/story", label: "Story Mode" }} subtitle="Paid seasons where the learner is the main character. Story Mode reuses what already exists — course units and Talk with Coach Ish — and adds the story around it." />
+      <PageHeader title="How Story Mode works" back={{ href: "/admin/story", label: "Story Mode" }} subtitle="Paid seasons where the learner is the main character. Story Mode reuses what already exists — course units and Talk with Team Ish — and adds the story around it." />
 
       <section className="relative overflow-clip rounded-[2rem] bg-white p-5 shadow-[0_1px_2px_rgb(20_31_77/0.06),0_24px_48px_-20px_rgb(20_31_77/0.3)] ring-1 ring-primary/10 sm:p-7">
         <span aria-hidden className="pointer-events-none absolute -top-24 -right-16 size-72 rounded-full bg-[radial-gradient(circle,rgb(54_79_171/0.14),transparent_70%)]" />

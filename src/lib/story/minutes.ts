@@ -5,14 +5,14 @@ import type { LoadedSeason } from "./content";
 /*
  * Story Mode voice minutes and pricing (owner decisions 2026-11-23). Each season includes
  * `aiMinutesIncluded` minutes of conversation per learner (+ staff-added `extraMinutes`): the
- * episodes' Talk with Coach Ish role-play calls, recorded in AiUsage with `ref` = « story:<slug> »
- * (they don't use the monthly Talk with Coach Ish minutes). Once used up, the conversation can't be
+ * episodes' Talk with Team Ish role-play calls, recorded in AiUsage with `ref` = « story:<slug> »
+ * (they don't use the monthly Talk with Team Ish minutes). Once used up, the conversation can't be
  * started (« Continue anyway » lets the learner go on). Scene audio is shared by everyone (cached):
  * a content cost, not the learner's.
  */
 
 export const storyRef = (slug: string) => `story:${slug}`;
-/** Story voice minutes = the episodes' role-play calls (Talk with Coach Ish). */
+/** Story voice minutes = the episodes' role-play calls (Talk with Team Ish). */
 const VOICE_KINDS = ["conversation"];
 
 export { MINUTES_PER_EPISODE, DEFAULT_PRICING, suggestedPriceFcfa, voicingChars, type StoryPricing } from "./pricing";
@@ -49,7 +49,7 @@ export async function measuredCostPerMinute(now = new Date()): Promise<{ usd: nu
 /** The « Pricing » card of a season. */
 export async function seasonEstimate(s: LoadedSeason) {
   const [pricing, measured, pool] = await Promise.all([pricingSettings(), measuredCostPerMinute(), budgetState()]);
-  // Measured on story calls, else the ElevenLabs plan's real cost per minute (Talk with Coach Ish budget), else the setting.
+  // Measured on story calls, else the ElevenLabs plan's real cost per minute (Talk with Team Ish budget), else the setting.
   const planPerMin = pool.microsPerMinute !== null ? pool.microsPerMinute / 1e6 : null;
   const costPerMin = measured?.usd ?? planPerMin ?? pricing.convUsdPerMin;
   const episodes = s.chapterList.reduce((n, c) => n + c.episodeList.length, 0);
@@ -57,7 +57,7 @@ export async function seasonEstimate(s: LoadedSeason) {
   return {
     pricing,
     costPerMin,
-    costSource: measured ? `measured on ${measured.minutes} min of story calls` : planPerMin !== null ? "ElevenLabs plan (Talk with Coach Ish budget)" : "pricing settings",
+    costSource: measured ? `measured on ${measured.minutes} min of story calls` : planPerMin !== null ? "ElevenLabs plan (Talk with Team Ish budget)" : "pricing settings",
     episodes,
     typicalMinutes: Math.round(episodes * MINUTES_PER_EPISODE),
     aiCostUsd: s.aiMinutesIncluded * costPerMin,

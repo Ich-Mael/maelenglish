@@ -1,6 +1,7 @@
 import "server-only";
 import { Types } from "mongoose";
-import { ADMIN_ROLES, Media, User } from "@/models";
+import { Media, User } from "@/models";
+import { canManageAccount } from "@/lib/admin/users";
 import { deleteObject } from "./storage";
 
 /*
@@ -20,7 +21,8 @@ export async function setAvatar(actor: Actor, userId: string, mediaId: string | 
   const user = await User.findById(userId).select("role avatarMediaId").lean();
   if (!user) throw new AvatarError("not-found");
   const self = actor.id === userId;
-  if (!self && (!actor.canManageUsers || (ADMIN_ROLES.includes(user.role as never) && !ADMIN_ROLES.includes(actor.role as never)))) throw new AvatarError("forbidden");
+  // Same rule as every other account action (account managers: learners and English coaches only).
+  if (!self && (!actor.canManageUsers || !canManageAccount(actor, user))) throw new AvatarError("forbidden");
 
   let media = null;
   if (mediaId) {

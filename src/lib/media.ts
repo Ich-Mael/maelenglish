@@ -52,6 +52,17 @@ export async function mediaUrlFor(viewer: MediaViewer | null, mediaId: string, o
 }
 
 /**
+ * Signed URL for course / Lab / Story content (audio clips, model answers, pictures, covers): only
+ * public media — a private recording, call recording, voice note or coaching document id typed into
+ * content gets nothing (audit 2026-12-01: staff could otherwise read anyone's private files).
+ */
+export async function contentMediaUrl(mediaId: string | null | undefined): Promise<string | null> {
+  if (!mediaId || !Types.ObjectId.isValid(mediaId)) return null;
+  const m = await Media.findById(mediaId).select("key status visibility").lean();
+  return m?.status === "ready" && m.visibility === "public" ? signedReadUrl(m.key) : null;
+}
+
+/**
  * Signed URL for staff reviewing a submission. The caller has already checked the grading right
  * on the submission's course (`courseFor(me, courseId, "grade")`), which is the access rule here.
  */

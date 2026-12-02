@@ -1,5 +1,6 @@
 "use server";
 
+import { FeatureOffError, canUseFeature } from "@/lib/features";
 import { historyWithReviews, sendsAllowed, sendsLeft, sendsUsed } from "@/lib/learn/challenge";
 import { Types } from "mongoose";
 import { refresh } from "next/cache";
@@ -147,6 +148,7 @@ export async function submitLabAttempt(
 async function storyViewer() {
   const me = await readCurrentUser();
   if (!me) throw new StoryError("Your session has expired: sign in again.");
+  if (!(await canUseFeature(me, "story"))) throw new StoryError(new FeatureOffError().message);
   return { me, viewer: { id: me.id, isStaff: me.isStaff } };
 }
 const storyFail = (e: unknown) => {
@@ -333,6 +335,7 @@ async function coachingLabAttempt(taskId: string, input: { answers: Record<strin
   try {
     const me = await readCurrentUser();
     if (!me) throw new CoachingError("Your session has expired: sign in again.");
+    if (!(await canUseFeature(me, "coaching"))) throw new CoachingError(new FeatureOffError().message);
     const { task, role, activity } = await openTask({ id: me.id, role: me.role }, taskId);
     if (task.kind !== "lab" || !activity || !isActivityType(activity.type)) throw new CoachingError("Activity not found.");
     const answers = input.answers && typeof input.answers === "object" ? input.answers : {};

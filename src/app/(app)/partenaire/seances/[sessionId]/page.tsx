@@ -33,7 +33,7 @@ async function Session({ params }: { params: Promise<{ sessionId: string }> }) {
   return (
     <div className="mx-auto grid max-w-2xl gap-4">
       <Link href="/partenaire" className="inline-flex w-fit items-center gap-1.5 text-sm font-semibold text-primary hover:underline">
-        <ArrowLeft className="size-4" aria-hidden /> Talk with Coach Ish
+        <ArrowLeft className="size-4" aria-hidden /> Talk with Team Ish
       </Link>
       <div>
         <p className="text-xs font-bold tracking-wide text-primary uppercase">

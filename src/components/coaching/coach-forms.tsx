@@ -74,7 +74,7 @@ export function TaskForm({ coachingId, members, options, member }: { coachingId:
   const KINDS = [
     { value: "lab", label: "Lab practice activity" },
     { value: "challenge", label: "Speaking challenge" },
-    { value: "roleplay", label: "Talk with Coach Ish role-play" },
+    { value: "roleplay", label: "Talk with Team Ish role-play" },
     { value: "course", label: "A whole course (enrols them)" },
   ];
   const list = kind === "course" ? options.courses : options[kind];
@@ -296,14 +296,29 @@ export function NewCoachingForm({ coaches, initial }: { coaches: Opt[]; initial?
   );
 }
 
-export function MembersEditor({ coachingId, members }: { coachingId: string; members: Member[] }) {
+export function MembersEditor({ coachingId, members, canAdd = true }: { coachingId: string; members: Member[]; canAdd?: boolean }) {
   const [picked, setPicked] = useState<Member[]>(members);
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState("");
   const changed = picked.map((m) => m.id).join() !== members.map((m) => m.id).join();
   return (
     <div className="grid gap-3">
-      <PeoplePicker picked={picked} setPicked={setPicked} />
+      {canAdd ? (
+        <PeoplePicker picked={picked} setPicked={setPicked} />
+      ) : (
+        <ul className="grid gap-2">
+          {picked.map((m) => (
+            <li key={m.id} className="flex items-center justify-between gap-2 rounded-xl border border-border px-3 py-2 text-sm font-semibold">
+              {m.fullName}
+              {picked.length > 1 && (
+                <button type="button" onClick={() => setPicked(picked.filter((x) => x.id !== m.id))} className="text-xs font-bold text-coral-dark hover:underline">
+                  Remove
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
       <div className="flex items-center gap-3">
         <button
           type="button"

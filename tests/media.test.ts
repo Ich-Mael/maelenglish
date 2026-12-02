@@ -6,7 +6,7 @@ import path from "node:path";
 import { Media, User } from "@/models";
 import { extensionFor, mimeForKey, storageKey, uploadProblem, visibilityFor } from "@/lib/media-rules";
 import { isSafeKey, verifyLocalSignature, writeLocal } from "@/lib/storage";
-import { MediaError, confirmUpload, mediaUrlFor, startUpload } from "@/lib/media";
+import { MediaError, confirmUpload, contentMediaUrl, mediaUrlFor, startUpload } from "@/lib/media";
 
 describe("upload rules", () => {
   it("accepts browser recording formats and refuses the rest", () => {
@@ -88,6 +88,11 @@ describe("media service (local driver)", () => {
     expect(await mediaUrlFor({ id: "000000000000000000000000", isAdmin: true }, mediaId)).toMatch(/op=get/);
     expect(await mediaUrlFor({ id: String(otherCoach._id), isAdmin: false }, mediaId)).toBeNull();
     expect(await mediaUrlFor(null, mediaId)).toBeNull();
+    // Content previews never sign a private file typed into content (audit 2026-12-01).
+    expect(await contentMediaUrl(mediaId)).toBeNull();
+    await Media.updateOne({ _id: mediaId }, { $set: { visibility: "public" } });
+    expect(await contentMediaUrl(mediaId)).toMatch(/op=get/);
+    await Media.updateOne({ _id: mediaId }, { $set: { visibility: "private" } });
     // Someone else can't confirm (or hijack) the upload.
     await expect(confirmUpload({ id: String(otherCoach._id), isStaff: true }, mediaId)).rejects.toBeInstanceOf(MediaError);
   });

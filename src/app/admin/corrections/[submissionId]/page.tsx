@@ -7,7 +7,7 @@ import { actorOf, requireStaff } from "@/lib/admin/context";
 import { can } from "@/lib/admin/permissions";
 import { Activity, ChallengeSubmission, Course, Module, Unit, User, type ActivityDoc, type ChallengeSubmissionDoc, type CourseDoc } from "@/models";
 import type { SpeakingChallengeContent } from "@/lib/lab/types";
-import { reviewMediaUrl } from "@/lib/media";
+import { contentMediaUrl, reviewMediaUrl } from "@/lib/media";
 import { Card, PageHeader, Pill, fmtDate } from "@/components/admin/ui";
 import { GradeForm } from "@/components/admin/grade-form";
 import { RichText } from "@/components/learn/rich-text";
@@ -40,7 +40,7 @@ async function Grade({ params }: { params: Promise<{ submissionId: string }> }) 
     sub.feedbackAudioMediaId ? reviewMediaUrl(String(sub.feedbackAudioMediaId)).catch(() => null) : null,
   ]);
   const c = challenge?.content as SpeakingChallengeContent | undefined;
-  const promptUrl = c?.promptMediaId ? await reviewMediaUrl(c.promptMediaId).catch(() => null) : null;
+  const promptUrl = c?.promptMediaId ? await contentMediaUrl(c.promptMediaId).catch(() => null) : null;
 
   // Earlier recordings and the feedback given on each (newest first): what the learner must improve.
   const attempts = challengeAttempts(sub);

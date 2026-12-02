@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { BookOpen, ClipboardCheck, Cpu, FlaskConical, Gauge, Inbox, LayoutDashboard, Stethoscope, MessagesSquare, Mic, Users, BookMarked, GraduationCap, Wallet } from "lucide-react";
+import { BookOpen, ClipboardCheck, Cpu, FlaskConical, Gauge, Inbox, LayoutDashboard, Stethoscope, MessagesSquare, Mic, Users, BookMarked, GraduationCap, Wallet, Rocket } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth/dal";
 import { can } from "@/lib/admin/permissions";
 
@@ -22,6 +22,7 @@ export async function AdminNav({ mobile }: { mobile?: boolean }) {
     { href: "/admin/suivi", label: "Coach oversight", icon: Gauge, show: can.overseeCoaches(a) },
     { href: "/admin/paiements", label: "Payments", icon: Wallet, show: ["admin", "super-admin"].includes(a.role) },
     { href: "/admin/usage-ia", label: "AI usage", icon: Cpu, show: ["admin", "super-admin"].includes(a.role) },
+    { href: "/admin/fonctionnalites", label: "Features", icon: Rocket, show: ["admin", "super-admin"].includes(a.role) },
     { href: "/admin/micro", label: "Microphone test", icon: Mic, show: true },
   ].filter((i) => i.show);
   return (

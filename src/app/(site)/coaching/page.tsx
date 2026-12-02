@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { WhenLaunched } from "@/components/features/feature-gate";
 import Link from "next/link";
 import { ArrowDown, ArrowRight, CalendarCheck, ChevronDown, Crown, Phone, UserCheck, Video } from "lucide-react";
 import { COACHING } from "@/lib/content";
@@ -35,9 +36,11 @@ export default function CoachingPage() {
               une présentation, une négociation ou un examen. Chaque séance prépare votre jour J.
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
-              <Link href="/diagnostic" className={BUTTON.coral}>
-                Demander mon diagnostic <ArrowRight className="size-5" aria-hidden />
-              </Link>
+              <WhenLaunched feature="diagnostic">
+                <Link href="/diagnostic" className={BUTTON.coral}>
+                  Demander mon diagnostic <ArrowRight className="size-5" aria-hidden />
+                </Link>
+              </WhenLaunched>
               <a href="#deroulement" className={BUTTON.outline}>
                 Comment ça marche <ArrowDown className="size-4" aria-hidden />
               </a>

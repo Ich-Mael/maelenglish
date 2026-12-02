@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { WhenLaunched } from "@/components/features/feature-gate";
 import Link from "next/link";
 import { Phone } from "lucide-react";
 import { PROGRAMS, shortProgramName, whatsappLink } from "@/lib/catalog";
@@ -30,7 +31,9 @@ export function SiteFooter() {
         </FooterCol>
         <FooterCol title="MaelEnglish">
           <FooterLink href="/coaching">Coaching premium</FooterLink>
-          <FooterLink href="/diagnostic">Diagnostic gratuit</FooterLink>
+          <WhenLaunched feature="diagnostic">
+            <FooterLink href="/diagnostic">Diagnostic gratuit</FooterLink>
+          </WhenLaunched>
           <FooterLink href="/#methode">La méthode</FooterLink>
           <FooterLink href="/inscription">S&apos;inscrire</FooterLink>
           <FooterLink href="/connexion">Espace apprenant</FooterLink>

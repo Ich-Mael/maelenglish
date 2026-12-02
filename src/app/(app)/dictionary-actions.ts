@@ -1,5 +1,6 @@
 "use server";
 
+import { FeatureOffError, canUseFeature } from "@/lib/features";
 import { readCurrentUser } from "@/lib/auth/dal";
 import { DictionaryError, hasWord, lookup, removeWord, reviewWord, saveWord, type WordEntry } from "@/lib/dictionary";
 import { refresh } from "next/cache";
@@ -12,6 +13,7 @@ import { refresh } from "next/cache";
 async function me() {
   const u = await readCurrentUser();
   if (!u) throw new DictionaryError("Your session has expired: sign in again.");
+  if (!(await canUseFeature(u, "dictionary"))) throw new DictionaryError(new FeatureOffError().message);
   return u;
 }
 const fail = (e: unknown) => ({ ok: false as const, error: e instanceof DictionaryError ? e.message : "The dictionary is unavailable: try again in a moment." });

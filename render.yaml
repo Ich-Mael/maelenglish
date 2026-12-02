@@ -22,7 +22,7 @@ services:
       - key: NEXT_TELEMETRY_DISABLED
         value: "1"
       # Required
-      - key: APP_DB # mongodb+srv://…/maelenglish (dedicated database)
+      - key: APP_DB_PROD # mongodb+srv://…/maelenglish (production database; APP_DB is the development one)
         sync: false
       - key: APP_URL # https://your-final-domain (no trailing slash)
         sync: false

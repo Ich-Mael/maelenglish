@@ -2,7 +2,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { cookies, headers } from "next/headers";
 import { connectDB } from "@/lib/db";
-import { baseCookie, DEVICE_COOKIE, DEVICE_MAX_AGE, SESSION_COOKIE } from "./cookies";
+import { baseCookie, DEVICE_COOKIE, DEVICE_MAX_AGE, SESSION_COOKIE, viaCloudflare } from "./cookies";
 import { createSession, deleteSession, type SessionMeta } from "./service";
 
 /* Cookie side of sessions — only callable from Server Actions / Route Handlers (cookies are written). */
@@ -14,6 +14,9 @@ import { createSession, deleteSession, type SessionMeta } from "./service";
  */
 function ipOf(h: Headers): string {
   const first = (v: string | null) => (v ?? "").split(",")[0].trim();
+  // The last X-Forwarded-For entry is added by the host's own proxy (the client can't set it).
+  const last = (v: string | null) => (v ?? "").split(",").at(-1)!.trim();
+  if (!viaCloudflare(h)) return last(h.get("x-forwarded-for")) || "unknown";
   return first(h.get("cf-connecting-ip")) || first(h.get("true-client-ip")) || first(h.get("x-real-ip")) || first(h.get("x-forwarded-for"));
 }
 

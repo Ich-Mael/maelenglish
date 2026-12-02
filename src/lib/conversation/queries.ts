@@ -6,7 +6,7 @@ import { conversationEngine } from "@/lib/ai";
 import type { RolePlayContent } from "@/lib/lab/types";
 import type { PublicRolePlay } from "@/components/conversation/role-play-player";
 
-/** Learners with an active enrolment, and staff, use the Talk with Coach Ish page. */
+/** Learners with an active enrolment, and staff, use the Talk with Team Ish page. */
 export async function canUsePartner(me: CurrentUser): Promise<boolean> {
   if (me.isStaff) return true;
   const enrolments = await Enrollment.find({ userId: me.id }).select("status startDate endDate").lean();

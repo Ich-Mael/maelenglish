@@ -44,7 +44,7 @@ const appSettingsSchema = new Schema(
     /** Default monthly AI minutes per learner (speech + conversation); per-learner override on User. */
     aiMonthlyMinutes: { type: Number, default: 60, min: 0 },
     /**
-     * Talk with Coach Ish budget (ElevenLabs plan): `planCredits` per month (0 = no budget),
+     * Talk with Team Ish budget (ElevenLabs plan): `planCredits` per month (0 = no budget),
      * `creditsPerMinute` measured on real calls, `planPriceUsd` per month (for the real cost of a
      * minute); admins are warned at `warnPercent`, new calls stop at `stopPercent`.
      */
@@ -69,10 +69,13 @@ const appSettingsSchema = new Schema(
     minutePacks: {
       type: [{ id: { type: String, required: true }, minutes: { type: Number, required: true, min: 1 }, priceFcfa: { type: Number, required: true, min: 5 }, _id: false }],
       default: [
-        { id: "m30", minutes: 30, priceFcfa: 2500 },
-        { id: "m60", minutes: 60, priceFcfa: 4500 },
+        { id: "m30", minutes: 30, priceFcfa: 10000 },
+        { id: "m60", minutes: 60, priceFcfa: 15000 },
+        { id: "m120", minutes: 120, priceFcfa: 25000 },
       ],
     },
+    /** Feature launch switches (src/lib/features.ts): { talk: "on", story: "off", … }; missing = not launched. */
+    features: { type: Schema.Types.Mixed, default: {} },
     /** ElevenLabs voices reading the vocabulary (dictionary, daily words) — American and British. */
     vocabularyVoices: {
       us: { id: { type: String, default: "cgSgspJ2msm6clMCkdW9" }, name: { type: String, default: "Jessica" } },

@@ -60,6 +60,8 @@ describe("coaching", () => {
     await expect(setMainCoach(String(grace._id), String(grace._id))).rejects.toThrow(/own coach/);
     await setMainCoach(String(awa._id), String(grace._id));
     expect(String((await User.findById(awa._id).lean())?.coachId)).toBe(String(grace._id));
+    // Staff accounts never get a main coach (it could read their private recordings — audit 2026-12-01).
+    await expect(setMainCoach(String(paul._id), String(grace._id))).rejects.toThrow(/learner accounts/);
 
     // Only learners without a coach, unless « all ».
     expect(await assignCourseCoach(String(c._id), String(paul._id))).toBe(1);

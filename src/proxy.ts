@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { baseCookie, SESSION_COOKIE, SESSION_MAX_AGE } from "@/lib/auth/cookies";
+import { baseCookie, SESSION_COOKIE, SESSION_MAX_AGE, viaCloudflare } from "@/lib/auth/cookies";
 
 /**
  * Optimistic checks only (no database): private areas redirect to the login
@@ -11,6 +11,9 @@ const PRIVATE = ["/compte", "/admin", "/mes-cours", "/mes-defis", "/apprendre", 
 export function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
   const token = request.cookies.get(SESSION_COOKIE)?.value;
+
+  // With ORIGIN_SECRET set, only requests that came through Cloudflare are served (see viaCloudflare).
+  if (!viaCloudflare(request.headers)) return new NextResponse("Forbidden", { status: 403 });
 
   if (!token && PRIVATE.some((p) => pathname === p || pathname.startsWith(`${p}/`))) {
     const url = new URL("/connexion", request.url);

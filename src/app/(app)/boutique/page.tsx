@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { canUseFeature } from "@/lib/features";
 import { Suspense } from "react";
 import Link from "next/link";
 import { connection } from "next/server";
@@ -47,7 +48,9 @@ async function Shop() {
   await connection();
   const me = await requireUser("/boutique");
   await connectDB();
-  const [shop, history] = await Promise.all([shopFor(me.id), Payment.find({ userId: me.id, status: { $in: ["paid", "pending"] } }).sort({ createdAt: -1 }).limit(10).lean()]);
+  const [all, history, storyOpen] = await Promise.all([shopFor(me.id), Payment.find({ userId: me.id, status: { $in: ["paid", "pending"] } }).sort({ createdAt: -1 }).limit(10).lean(), canUseFeature(me, "story")]);
+  // Story Mode seasons are sold once Story Mode is launched (Admin → Features).
+  const shop = storyOpen ? all : { ...all, seasons: [] };
   const available = paymentProvider() !== null;
   const empty = !shop.courses.length && !shop.seasons.length && !shop.packs.length;
   return (

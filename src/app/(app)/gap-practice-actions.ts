@@ -1,5 +1,8 @@
 "use server";
 
+import { Types } from "mongoose";
+import { GapPractice } from "@/models";
+import { FeatureOffError, canUseFeature } from "@/lib/features";
 import { refresh } from "next/cache";
 import { readCurrentUser } from "@/lib/auth/dal";
 import { award, type Reward } from "@/lib/gamification/service";
@@ -22,6 +25,8 @@ const fail = (e: unknown) => {
 export async function submitGapPracticeAction(practiceId: string, answers: Record<string, string>): Promise<{ ok: true; result: { score: number; stars: number; items: { id: string; correct: boolean }[]; reward: Reward | null } } | { ok: false; error: string }> {
   try {
     const u = await me();
+    const p = Types.ObjectId.isValid(String(practiceId)) ? await GapPractice.findById(String(practiceId)).select("coachingId").lean() : null;
+    if (!(await canUseFeature(u, p?.coachingId ? "coaching" : "vocabulary"))) throw new GapPracticeError(new FeatureOffError().message);
     const r = await submitPractice({ id: u.id, role: u.role }, String(practiceId), answers && typeof answers === "object" ? answers : {});
     let reward: Reward | null = null;
     if (r.saved && r.total && !u.isStaff) reward = await award(u.id, [{ key: `gap-practice:${dayKey()}`, source: "gap_practice", amount: 10 }]).catch((e) => (console.error("award failed", e), null));
@@ -35,7 +40,9 @@ export async function submitGapPracticeAction(practiceId: string, answers: Recor
 export async function newGapPracticeAction(mode: string): Promise<{ ok: true } | { ok: false; error: string }> {
   try {
     if (!isGapMode(mode)) throw new GapPracticeError("Choose sentences or a story.");
-    await vocabPractice((await me()).id, mode, { fresh: true });
+    const u = await me();
+    if (!(await canUseFeature(u, "vocabulary"))) throw new GapPracticeError(new FeatureOffError().message);
+    await vocabPractice(u.id, mode, { fresh: true });
     refresh();
     return { ok: true };
   } catch (e) {

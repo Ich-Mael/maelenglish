@@ -8,7 +8,7 @@ import { can } from "@/lib/admin/permissions";
 import { Activity, Course, Unit, User, WritingSubmission, type ActivityDoc, type CourseDoc, type WritingSubmissionDoc } from "@/models";
 import type { WritingTaskContent } from "@/lib/lab/types";
 import type { WritingCorrection } from "@/lib/ai/types";
-import { reviewMediaUrl } from "@/lib/media";
+import { contentMediaUrl } from "@/lib/media";
 import { toEditorHtml } from "@/lib/rich-text";
 import { Card, PageHeader, Pill, fmtDate } from "@/components/admin/ui";
 import { AdminForm, Submit } from "@/components/admin/forms";
@@ -37,7 +37,7 @@ async function Review({ params }: { params: Promise<{ submissionId: string }> })
     sub.reviewedBy ? User.findById(sub.reviewedBy).select("name surname").lean() : null,
   ]);
   const c = activity?.content as WritingTaskContent | undefined;
-  const imageUrl = c?.imageMediaId ? await reviewMediaUrl(c.imageMediaId).catch(() => null) : null;
+  const imageUrl = c?.imageMediaId ? await contentMediaUrl(c.imageMediaId).catch(() => null) : null;
   const correction = sub.correction as WritingCorrection | null;
   const earlier = (sub.history ?? []).slice(0, -1).reverse();
 

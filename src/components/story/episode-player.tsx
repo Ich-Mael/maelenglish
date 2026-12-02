@@ -25,7 +25,7 @@ import { PageBackdrop } from "@/components/learn/page-backdrop";
 /*
  * One episode (owner decision 2026-11-23): intro scene → 1. the video of what the learner will
  * live → 2. learn & practise (the lessons and Lab activities of a course unit, played with the
- * regular players) → 3. the conversation (a Talk with Coach Ish role-play played by the season's
+ * regular players) → 3. the conversation (a Talk with Team Ish role-play played by the season's
  * character; the debrief score proves mastery) → outro scene + teaser.
  */
 

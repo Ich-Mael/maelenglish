@@ -1,3 +1,4 @@
+import { canUseFeature } from "@/lib/features";
 import { readCurrentUser } from "@/lib/auth/dal";
 import { connectDB } from "@/lib/db";
 import { DictionaryError } from "@/lib/dictionary";
@@ -11,6 +12,8 @@ import { dailyExampleAudio } from "@/lib/vocabulary";
 export async function GET(req: Request) {
   const me = await readCurrentUser();
   if (!me) return new Response("Unauthorized", { status: 401 });
+  // Not launched yet (Admin → Features): learners get nothing; staff always can.
+  if (!(await canUseFeature(me, "vocabulary"))) return new Response("Not found", { status: 404 });
   const q = new URL(req.url).searchParams;
   await connectDB();
   try {

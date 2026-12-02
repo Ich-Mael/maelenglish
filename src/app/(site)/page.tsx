@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { WhenLaunched } from "@/components/features/feature-gate";
 import Link from "next/link";
 import { ArrowDown, ArrowRight, BadgeCheck, Headphones, Laptop, LayoutGrid, Mic, Quote, Crown, Stethoscope, UserPlus, Users } from "lucide-react";
 import { PROGRAMS, whatsappLink } from "@/lib/catalog";
@@ -75,16 +76,18 @@ function Hero() {
               </span>
               <ArrowDown className="size-5 shrink-0 transition group-hover:translate-y-0.5 motion-reduce:transition-none" aria-hidden />
             </a>
-            <Link href="/diagnostic" className="group flex items-center gap-3 rounded-2xl border-2 border-coral bg-white p-3 pr-4 shadow-[0_4px_0_0_var(--color-coral)] transition hover:bg-coral-soft active:translate-y-0.5 active:shadow-[0_1px_0_0_var(--color-coral)]">
-              <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-coral-soft text-coral">
-                <Stethoscope className="size-5" aria-hidden />
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block font-heading text-lg leading-tight font-extrabold text-brand-deep">Diagnostic gratuit</span>
-                <span className="block text-sm text-muted-foreground">Découvre ce qui freine ton anglais</span>
-              </span>
-              <ArrowRight className="size-5 shrink-0 text-coral transition group-hover:translate-x-0.5 motion-reduce:transition-none" aria-hidden />
-            </Link>
+            <WhenLaunched feature="diagnostic">
+              <Link href="/diagnostic" className="group flex items-center gap-3 rounded-2xl border-2 border-coral bg-white p-3 pr-4 shadow-[0_4px_0_0_var(--color-coral)] transition hover:bg-coral-soft active:translate-y-0.5 active:shadow-[0_1px_0_0_var(--color-coral)]">
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-coral-soft text-coral">
+                  <Stethoscope className="size-5" aria-hidden />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block font-heading text-lg leading-tight font-extrabold text-brand-deep">Diagnostic gratuit</span>
+                  <span className="block text-sm text-muted-foreground">Découvre ce qui freine ton anglais</span>
+                </span>
+                <ArrowRight className="size-5 shrink-0 text-coral transition group-hover:translate-x-0.5 motion-reduce:transition-none" aria-hidden />
+              </Link>
+            </WhenLaunched>
           </div>
           {/* Key facts: 2 × 2. */}
           <ul className="mt-6 grid max-w-md grid-cols-2 gap-x-6 gap-y-3 text-sm font-semibold text-ink/75">
@@ -218,7 +221,7 @@ function Method() {
             <img src="/images/coach-ish-256.webp" alt="" width={40} height={40} className="size-10 shrink-0 rounded-xl object-cover" />
             <span>
               <span lang="en" className="block font-heading text-lg font-extrabold">
-                <span className="text-coral-dark">Talk with</span> <span className="text-primary">Coach Ish</span>
+                <span className="text-coral-dark">Talk with</span> <span className="text-primary">Team Ish</span>
               </span>
               <span className="block text-sm text-ink/75">Une vraie conversation à voix haute avec une IA qui joue votre interlocuteur (recruteur, client, collègue…), puis un bilan avec vos corrections.</span>
             </span>

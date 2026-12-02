@@ -59,16 +59,16 @@ async function Episode({ params }: { params: Promise<{ storyId: string; episodeI
     voiceMinutes(viewer, u),
     episodeSteps(viewer, e),
     storyRolePlay(viewer, storyId, episodeId).catch(() => null),
-    e.intro_media.audio_media_id ? mediaUrlFor({ id: me.id, isAdmin: me.isStaff }, e.intro_media.audio_media_id).catch(() => null) : null,
-    e.background_media_id ? mediaUrlFor({ id: me.id, isAdmin: me.isStaff }, e.background_media_id).catch(() => null) : null,
+    e.intro_media.audio_media_id ? mediaUrlFor({ id: me.id, isAdmin: me.isAdmin }, e.intro_media.audio_media_id).catch(() => null) : null,
+    e.background_media_id ? mediaUrlFor({ id: me.id, isAdmin: me.isAdmin }, e.background_media_id).catch(() => null) : null,
   ]);
   const castIds = new Set([...e.characters, e.conversation.npc, ...e.intro_scene.lines.map((l) => l.speaker), ...e.outro_scene.lines.map((l) => l.speaker)]);
   const cast = u.characters.filter((c) => castIds.has(c.id)).map((c) => ({ id: c.id, name: c.name, avatar: (c.avatar ?? null) as AvatarConfig | null }));
   const nextEp = found.all[found.index + 1];
   const nextItem = nextEp ? st.items.find((x) => x.episode.id === nextEp.episode.id) : null;
   const rc = rp ? (rp.activity.content as RolePlayContent) : null;
-  const briefAudioUrl = rc?.briefAudioMediaId ? await mediaUrlFor({ id: me.id, isAdmin: me.isStaff }, rc.briefAudioMediaId).catch(() => null) : null;
-  const callImages = (await Promise.all((rc?.images ?? []).map(async (im) => ({ url: await mediaUrlFor({ id: me.id, isAdmin: me.isStaff }, im.mediaId).catch(() => null), caption: im.caption })))).filter((x): x is { url: string; caption: string } => !!x.url);
+  const briefAudioUrl = rc?.briefAudioMediaId ? await mediaUrlFor({ id: me.id, isAdmin: me.isAdmin }, rc.briefAudioMediaId).catch(() => null) : null;
+  const callImages = (await Promise.all((rc?.images ?? []).map(async (im) => ({ url: await mediaUrlFor({ id: me.id, isAdmin: me.isAdmin }, im.mediaId).catch(() => null), caption: im.caption })))).filter((x): x is { url: string; caption: string } => !!x.url);
   const data: EpisodeData = {
     storyId,
     episode: { id: e.id, order: e.order, title: e.title, objectives: e.objectives, estimated_minutes: e.estimated_minutes, next_episode_teaser_fr: e.next_episode_teaser_fr, video: e.video },

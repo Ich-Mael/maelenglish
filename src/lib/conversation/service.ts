@@ -26,7 +26,7 @@ const ESTIMATE_MICROS_PER_MINUTE = 100_000;
 const MIN_LEARNER_TURNS = 2;
 const MIN_LEARNER_WORDS = 8;
 
-export const UNAVAILABLE = "Talk with Coach Ish isn't available yet: try again later.";
+export const UNAVAILABLE = "Talk with Team Ish isn't available yet: try again later.";
 
 export async function loadPersona(): Promise<Persona> {
   const s = await AppSettings.findOne({ key: "global" }).select("persona").lean();
@@ -109,8 +109,11 @@ export async function startRolePlay(
 
   const rl = await hitRateLimit(`roleplay:${userId}`, 30, 24 * 3600_000);
   if (!rl.allowed) throw new ConversationError("You've started many conversations today: come back tomorrow.");
-  // Calls the browser never reported finished are metered now, before checking the minutes left.
+  // Calls the browser never reported finished are metered now, before checking the minutes left;
+  // one call at a time (a call still running refuses a new one).
   await settleOpenSessions(userId, now);
+  if (await ConversationSession.exists({ userId, status: "started", preview: false, startedAt: { $gt: new Date(now.getTime() - 15 * 60_000) } }))
+    throw new ConversationError("You already have a call in progress: end it first, then start a new one.");
   const balance = input.preview || input.story ? null : await minutesBalance(userId, now);
   const left = input.preview ? Infinity : input.story ? (input.story.leftS ?? Infinity) : balance!.monthlyLeftS + balance!.boughtS;
   if (left < 60)
@@ -125,15 +128,16 @@ export async function startRolePlay(
   const boughtOnly = pool.secondsLeft < 60 && bought >= 60;
   if (pool.secondsLeft < 60 && !boughtOnly)
     throw new ConversationError(
-      balance ? "Talk with Coach Ish has reached its limit for this month: it comes back on the 1st. Minutes bought in the Shop still work." : "Talk with Coach Ish has reached its limit for this month: it comes back on the 1st.",
+      balance ? "Talk with Team Ish has reached its limit for this month: it comes back on the 1st. Minutes bought in the Shop still work." : "Talk with Team Ish has reached its limit for this month: it comes back on the 1st.",
     );
   const limitS = Math.floor(Math.min(c.maxMinutes * 60, left, boughtOnly ? bought : Math.max(pool.secondsLeft, bought)));
 
   let agentId: string;
   let signedUrl: string;
+  let conversationId: string;
   try {
     agentId = await agentFor(engine, activity, difficulty, input.story?.variant ?? "");
-    signedUrl = await engine.signedUrl(agentId);
+    ({ url: signedUrl, conversationId } = await engine.signedUrl(agentId));
   } catch (e) {
     console.error("[roleplay] start", e);
     throw new ConversationError(UNAVAILABLE);
@@ -151,6 +155,7 @@ export async function startRolePlay(
     difficulty,
     provider: engine.name,
     agentId,
+    providerConversationId: conversationId,
     limitS,
     startedAt: now,
   });
@@ -168,6 +173,7 @@ export async function attachRolePlay(userId: string, sessionId: string, conversa
   if (!/^[\w-]{4,100}$/.test(conversationId)) throw new ConversationError("Invalid conversation.");
   const s = await ownSession(userId, sessionId);
   if (s.status !== "started" || (s.providerConversationId && s.providerConversationId !== conversationId)) throw new ConversationError("This conversation has already ended.");
+  if (s.providerConversationId) return; // bound by the server at start
   s.providerConversationId = conversationId;
   await s.save();
 }
@@ -179,7 +185,12 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
  * is; an ended one without a debrief (Claude failed) tries the debrief again.
  * `waitMs`: how long to wait for the provider to finish the transcript.
  */
-export async function finishRolePlay(userId: string, sessionId: string, opts: { waitMs?: number; pollMs?: number; retryDelayMs?: number; activity?: Pick<ActivityDoc, "title" | "level" | "content"> | null } = {}, now = new Date()): Promise<ConversationSessionDoc> {
+export async function finishRolePlay(
+  userId: string,
+  sessionId: string,
+  opts: { waitMs?: number; pollMs?: number; retryDelayMs?: number; activity?: Pick<ActivityDoc, "title" | "level" | "content"> | null; keepIfLive?: boolean } = {},
+  now = new Date(),
+): Promise<ConversationSessionDoc> {
   const s = await ownSession(userId, sessionId);
   if (s.status === "debriefed" || s.status === "failed") return s.toObject() as ConversationSessionDoc;
 
@@ -193,18 +204,33 @@ export async function finishRolePlay(userId: string, sessionId: string, opts: { 
       return s.toObject() as ConversationSessionDoc;
     }
     const deadline = Date.now() + (opts.waitMs ?? 20_000);
-    let call = null;
+    let call: Awaited<ReturnType<ConversationEngine["fetchConversation"]>> = null;
+    let fetched = false;
     for (;;) {
       try {
         call = await engine.fetchConversation(s.providerConversationId);
+        fetched = true;
       } catch (e) {
         console.error("[roleplay] fetch", e);
       }
-      if ((call && call.status !== "processing") || Date.now() >= deadline) break;
+      // No such call (never connected): no point waiting — it's looked at again later (`recheckAt`).
+      if ((fetched && !call) || (call && call.status !== "processing") || Date.now() >= deadline) break;
       await sleep(opts.pollMs ?? 2000);
     }
-    if (!call || call.agentId !== s.agentId) {
-      if (!call) throw new ConversationError("The conversation is still being saved: try again in a moment.");
+    if (!call) {
+      if (!fetched) throw new ConversationError("The conversation is still being saved: try again in a moment.");
+      // The provider has no such call: it never connected (or not yet — the link could still be
+      // used, so look again once the call would have ended and meter it then).
+      s.status = "failed";
+      s.note = "The call didn't start (microphone or connection problem).";
+      s.endedAt = now;
+      s.recheckAt = new Date(s.startedAt.getTime() + ((s.limitS || 600) + 15 * 60) * 1000);
+      await s.save();
+      return s.toObject() as ConversationSessionDoc;
+    }
+    // Still running (another tab): leave it open — metered once it ends (`keepIfLive`, used when settling).
+    if (opts.keepIfLive && call.status === "processing" && now.getTime() - s.startedAt.getTime() < ((s.limitS || 600) + 300) * 1000) return s.toObject() as ConversationSessionDoc;
+    if (call.agentId !== s.agentId) {
       s.status = "failed";
       s.note = "This call doesn't belong to this conversation.";
       await s.save();
@@ -288,14 +314,47 @@ export function cleanDebrief(d: Debrief, transcript: ConversationTurn[], goals: 
 /** Sessions left « started » with a call (tab closed, connection lost): read and meter them. */
 async function settleOpenSessions(userId: string, now: Date) {
   const open = await ConversationSession.find({ userId, status: "started", providerConversationId: { $ne: "" } }).select("_id activityId").limit(3).lean();
-  if (!open.length) return;
+  for (const o of open) await settle(userId, String(o._id), String(o.activityId), now);
+}
+
+async function settle(userId: string, sessionId: string, activityId: string, now: Date) {
   const { Activity } = await import("@/models");
-  for (const o of open) {
-    const activity = await Activity.findById(o.activityId).select("title level content").lean<ActivityDoc>();
-    await finishRolePlay(userId, String(o._id), { waitMs: 0, activity }, now).catch((e) => console.error("[roleplay] settle", e));
+  const activity = await Activity.findById(activityId).select("title level content").lean<ActivityDoc>();
+  const done = await finishRolePlay(userId, sessionId, { waitMs: 0, activity, keepIfLive: true }, now).catch((e) => console.error("[roleplay] settle", e));
+  if (done && done.status !== "failed" && done.status !== "started") {
     const { storeConversationAudio } = await import("./recording");
-    void storeConversationAudio(String(o._id), { attempts: 1 }).catch((e) => console.error("[roleplay] settle audio", e));
+    void storeConversationAudio(sessionId, { attempts: 1 }).catch((e) => console.error("[roleplay] settle audio", e));
   }
+}
+
+/**
+ * Run by the scheduler (audit 2026-12-01): every call gets metered even if the browser never says
+ * it ended — sessions still « started » long after their limit, and sessions marked failed because
+ * the provider didn't have the call yet (the single-use link may have been used afterwards).
+ */
+export async function settleStaleSessions(now = new Date()): Promise<{ settled: number }> {
+  const stale = await ConversationSession.find({
+    providerConversationId: { $ne: "" },
+    $or: [{ status: "started", startedAt: { $lt: new Date(now.getTime() - 30 * 60_000) } }, { status: "failed", recheckAt: { $ne: null, $lte: now } }],
+  })
+    .select("_id userId activityId status providerConversationId")
+    .limit(50)
+    .lean();
+  for (const o of stale) {
+    if (o.status === "failed") {
+      // Looked at once more: back to « started » only if the provider has the call now.
+      const engine = conversationEngine();
+      const call = engine ? await engine.fetchConversation(o.providerConversationId ?? "").catch(() => undefined) : null;
+      if (call === undefined) continue; // provider error: try again next run
+      if (!call) {
+        await ConversationSession.updateOne({ _id: o._id }, { $set: { recheckAt: null } });
+        continue;
+      }
+      await ConversationSession.updateOne({ _id: o._id, status: "failed" }, { $set: { status: "started", recheckAt: null, note: "" } });
+    }
+    await settle(String(o.userId), String(o._id), String(o.activityId), now);
+  }
+  return { settled: stale.length };
 }
 
 /** « Help » (AIC-01): 2–3 things to say next. The live transcript comes from the browser (only used for the suggestion). */

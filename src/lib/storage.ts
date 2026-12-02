@@ -1,4 +1,5 @@
 import "server-only";
+import { dbUri } from "./db-uri";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { mkdir, readFile, stat, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -48,7 +49,7 @@ const bucket = () => process.env.STORAGE_BUCKET!;
 
 // ── local driver ──────────────────────────────────────────────────────────
 const LOCAL_ROOT = path.join(process.cwd(), ".uploads");
-const localSecret = () => process.env.MEDIA_LOCAL_SECRET || process.env.APP_DB || "dev-media-secret";
+const localSecret = () => process.env.MEDIA_LOCAL_SECRET || dbUri() || "dev-media-secret";
 
 /** Storage keys look like `recording/2026-11/<id>.webm` — no `..`, no leading slash. */
 export function isSafeKey(key: string): boolean {

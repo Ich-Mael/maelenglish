@@ -16,7 +16,7 @@ import { MinutesMeter } from "./minutes-meter";
 import { cn } from "cn";
 
 /*
- * AI role-play, learner side (Talk with Coach Ish page, unit activity step, Lab preview):
+ * AI role-play, learner side (Talk with Team Ish page, unit activity step, Lab preview):
  * brief (situation, roles, goals, useful phrases, difficulty) → live call → « Preparing your
  * debrief… » → debrief (or the transcript and a retry when there is none). The twists and the AI's
  * instructions never reach the browser.
@@ -375,7 +375,7 @@ export function RolePlayPlayer({
             </p>
           )}
           {!available ? (
-            <p className="rounded-2xl bg-muted px-4 py-3 text-sm font-semibold text-muted-foreground">Talk with Coach Ish isn&apos;t available yet: come back soon.</p>
+            <p className="rounded-2xl bg-muted px-4 py-3 text-sm font-semibold text-muted-foreground">Talk with Team Ish isn&apos;t available yet: come back soon.</p>
           ) : (
             <button
               type="button"

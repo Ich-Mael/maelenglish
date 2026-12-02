@@ -1,5 +1,6 @@
 "use server";
 
+import { FeatureOffError, canUseFeature } from "@/lib/features";
 import { Types } from "mongoose";
 import { refresh } from "next/cache";
 import { after } from "next/server";
@@ -20,7 +21,7 @@ import { CoachingError, openTask } from "@/lib/coaching/service";
 import { voiceMinutes } from "@/lib/story/minutes";
 
 /*
- * AI role-play (Talk with Coach Ish page, unit activity steps, Lab preview). Every action re-checks the
+ * AI role-play (Talk with Team Ish page, unit activity steps, Lab preview). Every action re-checks the
  * session and the access: a step must be open in the learner's progression; from the Speaking
  * Partner page any « ready » role-play, for learners with an active enrolment and for staff.
  * Staff sessions are marked `preview` (not capped, never progress).
@@ -36,6 +37,7 @@ async function allowed(where: Where): Promise<Allowed> {
 
   // Story Mode: the episode's role-play, played by its character, minutes from the season.
   if (where.story) {
+    if (!(await canUseFeature(me, "story"))) throw new ConversationError(new FeatureOffError().message);
     try {
       const r = await storyRolePlay({ id: me.id, isStaff: me.isStaff }, where.story.storyId, where.story.episodeId);
       if (String(r.activity._id) !== where.activityId) throw new ConversationError("Conversation not found.");
@@ -48,6 +50,7 @@ async function allowed(where: Where): Promise<Allowed> {
 
   // A role-play assigned in a coaching (monthly AI minutes apply; the coach trying it = preview).
   if (where.coachingTaskId) {
+    if (!(await canUseFeature(me, "coaching"))) throw new ConversationError(new FeatureOffError().message);
     try {
       const t = await openTask({ id: me.id, role: me.role }, where.coachingTaskId);
       if (t.task.kind !== "roleplay" || !t.activity || String(t.activity._id) !== where.activityId || t.activity.type !== "role_play") throw new ConversationError("Conversation not found.");
@@ -71,12 +74,14 @@ async function allowed(where: Where): Promise<Allowed> {
     return { me, activity, courseId: step.courseId, stepId: step._id, preview: access.preview };
   }
 
+  // The Talk with Team Ish page itself (role-plays in course units stay playable as course activities).
+  if (!(await canUseFeature(me, "talk"))) throw new ConversationError(new FeatureOffError().message);
   const activity = await Activity.findById(where.activityId).lean<ActivityDoc>();
   if (!activity || activity.type !== "role_play") throw new ConversationError("Conversation not found.");
   if (!me.isStaff) {
     if (activity.status !== "ready" || (activity.tags ?? []).includes("story")) throw new ConversationError("Conversation not found.");
     const enrolments = await Enrollment.find({ userId: me.id }).select("status startDate endDate").lean();
-    if (!enrolments.some((e) => accessState(e) === "active")) throw new ConversationError("Talk with Coach Ish is for learners with an active course.");
+    if (!enrolments.some((e) => accessState(e) === "active")) throw new ConversationError("Talk with Team Ish is for learners with an active course.");
   }
   return { me, activity, courseId: null, stepId: null, preview: me.isStaff };
 }
@@ -166,7 +171,7 @@ export async function finishRolePlayAction(sessionId: string): Promise<{ ok: tru
 /**
  * A debriefed conversation counts (owner decision 2026-11-23): it completes the unit step(s) using
  * this scenario that are open in the learner's courses — the step it was played from, or, from the
- * « Talk with Coach Ish » page, every open step with this scenario — keeping the best score and
+ * « Talk with Team Ish » page, every open step with this scenario — keeping the best score and
  * giving the step's XP once (replays: 5 XP a day). A scenario outside the learner's courses gives
  * practice XP once, then 5 XP a day.
  */

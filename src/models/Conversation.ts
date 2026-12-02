@@ -5,7 +5,7 @@ import { defineModel } from "./define";
  * AI role-play sessions (spec AIC-01/04, `ConversationSession`): one per call. `status`:
  * started (signed URL given) → ended (transcript read from the provider) → debriefed (Claude's
  * debrief stored) | failed (no usable call). `stepId` when played as a unit activity step, null from
- * the Talk with Coach Ish page. The transcript comes from the provider's server (never from the browser).
+ * the Talk with Team Ish page. The transcript comes from the provider's server (never from the browser).
  */
 const turnShape = new Schema({ role: { type: String, enum: ["agent", "user"], required: true }, text: { type: String, default: "" }, t: { type: Number, default: 0 } }, { _id: false });
 
@@ -30,6 +30,8 @@ const conversationSessionSchema = new Schema(
     limitS: { type: Number, default: 0 },
     /** Started while the platform's monthly budget was used up: allowed on bought minutes only, metered from them. */
     boughtOnly: { type: Boolean, default: false },
+    /** Marked failed before the provider had the call: look again after this time and meter it if it happened after all (audit 2026-12-01). */
+    recheckAt: { type: Date, default: null },
     transcript: { type: [turnShape], default: [] },
     durationS: { type: Number, default: 0 },
     costMicros: { type: Number, default: 0 },

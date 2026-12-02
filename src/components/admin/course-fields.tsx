@@ -37,11 +37,12 @@ export function CourseFields({ course, settings, wide }: { course?: Partial<Cour
           inputMode="numeric"
           placeholder="E.g. 30,000"
           defaultValue={course?.price != null ? formatFcfa(course.price, false) : ""}
-          hint="Sale price in the learners' Shop (published courses). Empty = not sold online."
+          disabled={!settings}
+          hint={settings ? "Sale price in the learners' Shop (published courses). Empty = not sold online." : "Set by admins."}
         />
         <Input label="Image (link)" name="imageUrl" type="url" defaultValue={course?.imageUrl ?? ""} hint="Optional: otherwise the programme photo." />
-        <Input label="Session start" name="startDate" type="date" defaultValue={isoDate(course?.startDate)} hint="Default dates for new enrolments." />
-        <Input label="Session end" name="endDate" type="date" defaultValue={isoDate(course?.endDate)} />
+        <Input label="Session start" name="startDate" type="date" defaultValue={isoDate(course?.startDate)} disabled={!settings} hint={settings ? "Default dates for new enrolments." : "Set by admins."} />
+        <Input label="Session end" name="endDate" type="date" defaultValue={isoDate(course?.endDate)} disabled={!settings} />
       </div>
       {settings && (
         <div className="grid gap-3 rounded-xl bg-muted/40 p-4">

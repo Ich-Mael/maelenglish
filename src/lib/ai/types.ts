@@ -197,8 +197,10 @@ export interface ConversationEngine {
   readonly name: string;
   createAgent(spec: ConversationAgentSpec): Promise<string>;
   deleteAgent(agentId: string): Promise<void>;
-  signedUrl(agentId: string): Promise<string>;
-  fetchConversation(conversationId: string): Promise<FinishedConversation>;
+  /** A one-time link for the browser and the id the call will have (known by the server before it starts; "" if the provider can't say). */
+  signedUrl(agentId: string): Promise<{ url: string; conversationId: string }>;
+  /** The call, or null when the provider has no call with this id (never connected, or not yet). */
+  fetchConversation(conversationId: string): Promise<FinishedConversation | null>;
   /** The call's audio once the provider has it, else null (not ready yet / no audio). */
   fetchAudio(conversationId: string): Promise<{ data: Uint8Array; mime: string } | null>;
   listVoices(): Promise<Voice[]>;

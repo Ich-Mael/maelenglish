@@ -30,6 +30,16 @@ async function call<T>(path: string, init: RequestInit & { timeoutMs?: number } 
   return (res.status === 204 ? null : await res.json()) as T;
 }
 
+/** The call id carried by a signed URL (`conversation_id=` query parameter), else the response field. */
+export function conversationIdOf(signedUrl: string, field?: string): string {
+  let id = "";
+  try {
+    id = new URL(signedUrl).searchParams.get("conversation_id") ?? "";
+  } catch {}
+  id = id || field || "";
+  return /^[\w-]{4,100}$/.test(id) ? id : "";
+}
+
 /** The body sent to « create agent » (exported for tests). */
 export function agentBody(spec: ConversationAgentSpec) {
   return {
@@ -93,14 +103,21 @@ export class ElevenLabsConversationEngine implements ConversationEngine {
     await call(`/v1/convai/agents/${encodeURIComponent(agentId)}`, { method: "DELETE" });
   }
 
-  async signedUrl(agentId: string): Promise<string> {
-    const r = await call<{ signed_url: string }>(`/v1/convai/conversation/get-signed-url?agent_id=${encodeURIComponent(agentId)}`);
+  async signedUrl(agentId: string): Promise<{ url: string; conversationId: string }> {
+    // `include_conversation_id`: the link is single-use and carries the call's id, so the server
+    // knows which call to read and meter — the browser can't hide or swap it (audit 2026-12-01).
+    const r = await call<{ signed_url: string; conversation_id?: string }>(`/v1/convai/conversation/get-signed-url?agent_id=${encodeURIComponent(agentId)}&include_conversation_id=true`);
     if (!r?.signed_url) throw new Error("ElevenLabs: no signed URL returned.");
-    return r.signed_url;
+    return { url: r.signed_url, conversationId: conversationIdOf(r.signed_url, r.conversation_id) };
   }
 
-  async fetchConversation(conversationId: string): Promise<FinishedConversation> {
-    return parseConversation(await call<RawConversation>(`/v1/convai/conversations/${encodeURIComponent(conversationId)}`));
+  async fetchConversation(conversationId: string): Promise<FinishedConversation | null> {
+    try {
+      return parseConversation(await call<RawConversation>(`/v1/convai/conversations/${encodeURIComponent(conversationId)}`));
+    } catch (e) {
+      if (e instanceof Error && /^ElevenLabs 404 /.test(e.message)) return null;
+      throw e;
+    }
   }
 
   async fetchAudio(conversationId: string): Promise<{ data: Uint8Array; mime: string } | null> {

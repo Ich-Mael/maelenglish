@@ -23,7 +23,7 @@ import {
   deactivateUser,
   restoreUser,
 } from "@/lib/auth/accounts";
-import { safeNext } from "@/lib/auth/cookies";
+import { safeNext, viaCloudflare } from "@/lib/auth/cookies";
 import { describeUserAgent } from "@/lib/auth/device";
 
 let mongo: MongoMemoryServer;
@@ -229,6 +229,27 @@ describe("helpers", () => {
     expect(safeNext("//evil.com")).toBe("/");
     expect(safeNext("/\\evil.com")).toBe("/");
     expect(safeNext(null, "/compte")).toBe("/compte");
+    // Browsers drop tabs / newlines: « /\t/evil.com » would be « //evil.com » (audit 2026-12-01).
+    expect(safeNext("/\t/evil.com")).toBe("/");
+    expect(safeNext("/\n/evil.com")).toBe("/");
+    expect(safeNext("/%09/evil.com")).toBe("/%09/evil.com"); // still encoded: a path on our site
+    expect(safeNext("/apprendre/abc?x=1#top")).toBe("/apprendre/abc?x=1#top");
+  });
+
+  it("keys login limits per account, trusts Cloudflare headers only with the origin secret (audit 2026-12-01)", async () => {
+    const { identifierKey } = await import("@/lib/auth/service");
+    const keys = ["70 12 34 56", "+226 70123456", "0022670123456", "70123456"].map(identifierKey);
+    expect(new Set(keys).size).toBe(1);
+    expect(identifierKey(" Ana@Mail.com ")).toBe("ana@mail.com");
+    expect(identifierKey("Koffi")).toBe("koffi");
+    const h = (v?: string) => new Headers(v ? { "x-origin-secret": v } : {});
+    const before = process.env.ORIGIN_SECRET;
+    delete process.env.ORIGIN_SECRET;
+    expect(viaCloudflare(h())).toBe(true);
+    process.env.ORIGIN_SECRET = "s3cret-value";
+    expect([viaCloudflare(h()), viaCloudflare(h("wrong")), viaCloudflare(h("s3cret-value"))]).toEqual([false, false, true]);
+    if (before === undefined) delete process.env.ORIGIN_SECRET;
+    else process.env.ORIGIN_SECRET = before;
   });
 
   it("describes common user agents", () => {

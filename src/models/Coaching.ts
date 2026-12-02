@@ -4,7 +4,7 @@ import { defineModel } from "./define";
 /*
  * MaelEnglish Coaching (owner decisions 2026-11-24): a private space between a coach and the
  * person — or the group — they coach. Goals, feedback (group thread + private threads), resources,
- * tasks on existing content (courses, Lab activities, speaking challenges, Talk with Coach Ish
+ * tasks on existing content (courses, Lab activities, speaking challenges, Talk with Team Ish
  * role-plays) and live sessions (embedded video, screen sharing). Every item with `forUserId`
  * empty is for the whole coaching; set, it's only for that member (and the coach).
  */

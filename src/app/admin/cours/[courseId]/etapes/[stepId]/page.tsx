@@ -6,7 +6,7 @@ import { ExternalLink, Trash2 } from "lucide-react";
 import { requireStaff, allowed, courseFor } from "@/lib/admin/context";
 import { Step, Unit, type StepDoc } from "@/models";
 import { cleanLessonContent } from "@/lib/course/lesson-content";
-import { mediaUrlFor } from "@/lib/media";
+import { contentMediaUrl } from "@/lib/media";
 import { stepPath } from "@/lib/learn/paths";
 import { Card, Input, PageHeader, btn } from "@/components/admin/ui";
 import { ActionButton, AdminForm, Submit } from "@/components/admin/forms";
@@ -33,7 +33,7 @@ async function StepAdmin({ params }: { params: Promise<{ courseId: string; stepI
   const unit = await Unit.findById(step.unitId).select("title").lean();
   const content = cleanLessonContent(step.content);
   const urls = Object.fromEntries(
-    (await Promise.all(lessonMediaIds(content).map(async (id) => [id, await mediaUrlFor({ id: me.id, isAdmin: true }, id).catch(() => null)] as const))).filter((e): e is [string, string] => !!e[1]),
+    (await Promise.all(lessonMediaIds(content).map(async (id) => [id, await contentMediaUrl(id).catch(() => null)] as const))).filter((e): e is [string, string] => !!e[1]),
   );
 
   return (

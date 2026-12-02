@@ -233,7 +233,7 @@ export async function afterStoryStep(viewer: Viewer, storyId: string, episodeId:
   return null;
 }
 
-// ── The conversation: a Talk with Coach Ish role-play played by a character ──
+// ── The conversation: a Talk with Team Ish role-play played by a character ──
 
 /**
  * The role-play of an episode as its character plays it (name, role, personality and speaking

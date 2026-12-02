@@ -454,7 +454,7 @@ export function SeasonEditor(p: SeasonEditorProps) {
             </div>
           </div>
           <p className="text-xs text-muted-foreground">
-            Minutes = the episodes&apos; Talk with Coach Ish calls (not the learner&apos;s monthly minutes). When they&apos;re used up, the learner can&apos;t start the conversation (they can continue the story anyway). Give extra minutes on the learner&apos;s page (Users → the learner → Story Mode).
+            Minutes = the episodes&apos; Talk with Team Ish calls (not the learner&apos;s monthly minutes). When they&apos;re used up, the learner can&apos;t start the conversation (they can continue the story anyway). Give extra minutes on the learner&apos;s page (Users → the learner → Story Mode).
           </p>
           <SaveBar pending={pending} message={message} onSave={() => save("sale", sale)} />
         </section>

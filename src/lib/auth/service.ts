@@ -24,6 +24,16 @@ type Id = Types.ObjectId | string;
 export type IdentifierResult = { user: UserDoc | null; ambiguous?: boolean };
 
 /** Username, email or WhatsApp number. A number shared by several accounts (family phone) is ambiguous. */
+/**
+ * Rate-limit key of a login identifier: one account = one key, whatever way its WhatsApp number is
+ * typed (« 70 12 34 56 », « +22670123456 »… — audit 2026-12-01).
+ */
+export function identifierKey(raw: string): string {
+  const id = (raw || "").trim().toLowerCase();
+  if (!id.includes("@") && looksLikePhone(id)) return normalizePhone(id) ?? id;
+  return id;
+}
+
 export async function findByIdentifier(raw: string, withPassword = false): Promise<IdentifierResult> {
   const id = (raw || "").trim().toLowerCase();
   if (!id) return { user: null };

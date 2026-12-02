@@ -1,5 +1,6 @@
 "use server";
 
+import { FeatureOffError, canUseFeature } from "@/lib/features";
 import { refresh } from "next/cache";
 import { readCurrentUser } from "@/lib/auth/dal";
 import { award, type Reward } from "@/lib/gamification/service";
@@ -12,6 +13,7 @@ import { VocabError, deleteSentence, recordTest, saveDailyWord, setProfession, w
 async function me() {
   const u = await readCurrentUser();
   if (!u) throw new VocabError("Your session has expired: sign in again.");
+  if (!(await canUseFeature(u, "vocabulary"))) throw new VocabError(new FeatureOffError().message);
   return u;
 }
 const fail = (e: unknown) => ({ ok: false as const, error: e instanceof VocabError ? e.message : "Something went wrong: try again in a moment." });

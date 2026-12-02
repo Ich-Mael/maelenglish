@@ -1,5 +1,6 @@
 "use server";
 
+import { FeatureSwitchError, isFeatureKey, setFeature } from "@/lib/features";
 import { Types } from "mongoose";
 import { redirect } from "next/navigation";
 import { refresh } from "next/cache";
@@ -203,10 +204,16 @@ export async function updateCourseAction(_: State, form: FormData): Promise<Stat
     const courseId = str(form, "courseId");
     await courseOf(me, courseId, "edit");
     if (!str(form, "title")) return { error: "Give the course a title." };
-    const settings = can.manageCourseSettings(actorOf(me))
-      ? { isPublished: form.get("isPublished") === "on", isChallenge: form.get("isChallenge") === "on", themeLabel: str(form, "themeLabel") }
-      : undefined;
-    await content.updateCourse(courseId, courseInput(form), settings);
+    const admin = can.manageCourseSettings(actorOf(me));
+    const settings = admin ? { isPublished: form.get("isPublished") === "on", isChallenge: form.get("isChallenge") === "on", themeLabel: str(form, "themeLabel") } : undefined;
+    // The Shop price and the dates (they set how long bought access lasts) are admin settings (audit 2026-12-01).
+    const input = courseInput(form);
+    if (!admin) {
+      delete input.price;
+      delete input.startDate;
+      delete input.endDate;
+    }
+    await content.updateCourse(courseId, input, settings);
     refresh();
     return { success: "Course saved." };
   } catch (e) {
@@ -627,7 +634,23 @@ export async function saveAiSettingsAction(_: State, form: FormData): Promise<St
   }
 }
 
-/** Talk with Coach Ish budget (ElevenLabs plan credits, credits per minute, price, thresholds). Admins only. */
+/** Admin → Features: launch or hide a learner feature. Admins only. */
+export async function setFeatureAction(key: string, on: boolean): Promise<{ ok: true } | { ok: false; error: string }> {
+  try {
+    const me = await staffOrThrow();
+    if (!me.isAdmin) throw new AdminError("Administrators only.");
+    if (!isFeatureKey(key)) throw new AdminError("Unknown feature.");
+    await setFeature(key, !!on);
+    refresh();
+    return { ok: true };
+  } catch (e) {
+    if (e instanceof FeatureSwitchError) return { ok: false, error: e.message };
+    const r = fail(e);
+    return { ok: false, error: r?.error ?? "Something went wrong." };
+  }
+}
+
+/** Talk with Team Ish budget (ElevenLabs plan credits, credits per minute, price, thresholds). Admins only. */
 export async function saveBudgetAction(_: State, form: FormData): Promise<State> {
   try {
     const me = await staffOrThrow();
@@ -700,6 +723,7 @@ export async function setCoachAction(_: State, form: FormData): Promise<State> {
   try {
     const me = await staffOrThrow();
     if (!can.assignCoach(actorOf(me))) return { error: "Only admins and account managers assign coaches." };
+    await assertCanManage(actorOf(me), str(form, "userId"));
     await setMainCoach(str(form, "userId"), str(form, "coachId") || null);
     refresh();
     return { success: str(form, "coachId") ? "Main coach saved." : "Main coach removed." };

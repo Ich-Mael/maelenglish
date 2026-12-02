@@ -1,4 +1,5 @@
 import { Types } from "mongoose";
+import { isLaunched } from "@/lib/features";
 import { Coaching, CoachingSession, User, type CoachingDoc, type CoachingSessionDoc } from "@/models";
 import { coachLabel } from "@/lib/coach-name";
 import { appUrl, sendCoachingEmail } from "@/lib/email";
@@ -22,6 +23,7 @@ export type CoachingEvent = "feedback" | "resource" | "task" | "session" | "summ
 /** Members concerned by something the coach added. */
 export async function notifyMembers(coachingId: unknown, forUserId: unknown, event: CoachingEvent, detail = "") {
   try {
+    if (!(await isLaunched("coaching"))) return; // learners can't open their space yet
     const c = await Coaching.findById(coachingId).lean<CoachingDoc>();
     if (!c || c.status === "completed") return;
     const coach = await User.findById(c.coachId).select("name coachName").lean();
@@ -68,6 +70,8 @@ export async function notifyCoach(coachingId: unknown, fromUserId: string, what:
 
 /** Session reminders: the day before (≤ 24 h) and 1 h before; each sent once per session (`remindersSent`). */
 export async function runSessionReminders(now = new Date()) {
+  // Not launched: members get nothing, the coach still gets their « in 1 hour » reminder.
+  const launched = await isLaunched("coaching");
   const soon = await CoachingSession.find({ status: "scheduled", startsAt: { $gt: now, $lte: new Date(now.getTime() + 24 * 3600_000) } }).lean<CoachingSessionDoc[]>();
   let sent = 0;
   for (const s of soon) {
@@ -80,7 +84,7 @@ export async function runSessionReminders(now = new Date()) {
     if (!c || c.status !== "active") continue;
     const coach = await User.findById(c.coachId).select("name coachName email").lean();
     const when = fmt(s.startsAt);
-    for (const u of await recipients(c, s.forUserId)) {
+    for (const u of launched ? await recipients(c, s.forUserId) : []) {
       await sendCoachingEmail(u.email!, {
         firstName: u.name,
         subject: kind === "hour" ? "Votre séance commence dans 1 heure" : "Rappel : séance de coaching demain",

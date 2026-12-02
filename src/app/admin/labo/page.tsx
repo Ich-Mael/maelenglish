@@ -31,7 +31,7 @@ async function Lab({ searchParams }: { searchParams: Promise<Record<string, stri
   const filtered = Object.values(filter).some(Boolean);
   const items = await listActivities(filter);
   const all = filtered ? await listActivities({}) : items;
-  // Practice types grouped by skill family (registry order); the challenge and Talk with Coach Ish (role_play) have their own cards at the top.
+  // Practice types grouped by skill family (registry order); the challenge and Talk with Team Ish (role_play) have their own cards at the top.
   const practiceGroups = SKILL_FAMILIES.map((skill) => ({ skill, types: ACTIVITY_TYPES.filter((t) => ACTIVITY_INFO[t].role === "practice" && t !== "role_play" && ACTIVITY_INFO[t].skill === skill) })).filter((g) => g.types.length);
 
   return (
@@ -63,9 +63,9 @@ async function Lab({ searchParams }: { searchParams: Promise<Record<string, stri
         ))}
       </ul>
 
-      {/* The two speaking features side by side: Talk with Coach Ish (flagship, first) and the unit challenge. */}
+      {/* The two speaking features side by side: Talk with Team Ish (flagship, first) and the unit challenge. */}
       <div className="grid gap-4 lg:grid-cols-2">
-      {/* Talk with Coach Ish: the AI role-play, the flagship feature. */}
+      {/* Talk with Team Ish: the AI role-play, the flagship feature. */}
       <section aria-labelledby="new-roleplay" className="relative isolate flex flex-col overflow-clip rounded-3xl bg-gradient-to-br from-primary via-brand-dark to-brand-deep p-5 text-white sm:p-7">
         <div aria-hidden className="absolute -top-24 -right-16 -z-10 size-80 rounded-full bg-[radial-gradient(circle,rgb(255_255_255/0.18),transparent_70%)]" />
         <div aria-hidden className="absolute -bottom-28 left-1/4 -z-10 size-72 rounded-full bg-[radial-gradient(circle,rgb(255_87_87/0.22),transparent_70%)]" />
@@ -78,9 +78,9 @@ async function Lab({ searchParams }: { searchParams: Promise<Record<string, stri
             <img src="/images/coach-ish-256.webp" alt="" width={64} height={64} className="-mt-1 size-16 shrink-0 rounded-full object-cover ring-4 ring-coral" />
           </div>
           <h2 id="new-roleplay" className="-mt-4 font-heading text-3xl leading-tight font-extrabold">
-            <span className="text-coral">Talk with</span> Coach Ish
+            <span className="text-coral">Talk with</span> Team Ish
           </h2>
-          <p className="text-white/85">Learners talk by voice with an AI playing a work counterpart (interviewer, client, manager…), then get a debrief: scores, corrections, better ways to say it, Coach Ish&apos;s tips. Learners find ready ones on « Talk with Coach Ish »; add them to a unit to make them a lesson activity.</p>
+          <p className="text-white/85">Learners talk by voice with an AI playing a work counterpart (interviewer, client, manager…), then get a debrief: scores, corrections, better ways to say it, Coach Ish&apos;s tips. Learners find ready ones on « Talk with Team Ish »; add them to a unit to make them a lesson activity.</p>
           <ul className="flex flex-wrap gap-2">
             {TYPE_LOOK.role_play.perks.map((x) => (
               <li key={x} className="rounded-full bg-white/12 px-3 py-1 text-sm font-semibold">

@@ -1,5 +1,6 @@
 "use server";
 
+import { FeatureOffError, canUseFeature } from "@/lib/features";
 import { refresh } from "next/cache";
 import { readCurrentUser } from "@/lib/auth/dal";
 import type { StageKey } from "@/lib/story/progress";
@@ -11,6 +12,7 @@ type Fail = { ok: false; error: string };
 async function viewer(): Promise<Viewer> {
   const u = await readCurrentUser();
   if (!u) throw new StoryError("Your session has expired: sign in again.");
+  if (!(await canUseFeature(u, "story"))) throw new StoryError(new FeatureOffError().message);
   return { id: u.id, isStaff: u.isStaff };
 }
 const fail = (e: unknown): Fail => {

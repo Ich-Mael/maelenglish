@@ -33,8 +33,9 @@ export async function setMainCoach(learnerId: string, coachId: string | null) {
   if (!Types.ObjectId.isValid(learnerId)) throw new AdminError("Account not found.");
   const id = await checkCoach(coachId);
   if (id && String(id) === learnerId) throw new AdminError("A person can't be their own coach.");
-  const r = await User.updateOne({ _id: learnerId }, { $set: { coachId: id } });
-  if (!r.matchedCount) throw new AdminError("Account not found.");
+  // Learners only: a main coach can read the person's private recordings (audit 2026-12-01).
+  const r = await User.updateOne({ _id: learnerId, role: "user" }, { $set: { coachId: id } });
+  if (!r.matchedCount) throw new AdminError("Only learner accounts have a main coach.");
 }
 
 /** Gives every learner enrolled in a course this main coach (only those without one, unless `all`). Returns how many changed. */

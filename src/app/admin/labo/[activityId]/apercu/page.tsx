@@ -5,7 +5,7 @@ import { connection } from "next/server";
 import { Types } from "mongoose";
 import { actorOf, requireStaff } from "@/lib/admin/context";
 import { can } from "@/lib/admin/permissions";
-import { reviewMediaUrl } from "@/lib/media";
+import { contentMediaUrl } from "@/lib/media";
 import { contentProblem } from "@/lib/lab/content";
 import { ACTIVITY_INFO, type ActivityType, type ListeningContent, type GapsContent, type ListenGapsContent, type SentenceContent, type MatchContent, type TfngContent, type CompleteWordsContent, type RepeatContent, type WritingTaskContent, type DictationContent, type RolePlayContent, isActivityType } from "@/lib/lab/types";
 import { Activity, type ActivityDoc } from "@/models";
@@ -46,7 +46,7 @@ async function Preview({ params }: { params: Promise<{ activityId: string }> }) 
   if (problem) body = <EmptyState>Not ready to preview: {problem}</EmptyState>;
   else if (type === "listen_choose") {
     const c = a.content as ListeningContent;
-    const audioUrl = await reviewMediaUrl(c.audioMediaId).catch(() => null);
+    const audioUrl = await contentMediaUrl(c.audioMediaId).catch(() => null);
     // Learner screen: French UI.
     body = (
       <div lang="fr" className="[--checkbar-bottom:0px]">
@@ -67,7 +67,7 @@ async function Preview({ params }: { params: Promise<{ activityId: string }> }) 
     );
   } else if (type === "listen_fill_gaps") {
     const c = a.content as ListenGapsContent;
-    const audioUrl = await reviewMediaUrl(c.audioMediaId).catch(() => null);
+    const audioUrl = await contentMediaUrl(c.audioMediaId).catch(() => null);
     body = (
       <div lang="fr" className="[--checkbar-bottom:0px]">
         <GapsPlayer
@@ -93,7 +93,7 @@ async function Preview({ params }: { params: Promise<{ activityId: string }> }) 
   } else if (type === "sentence_builder") {
     const c = a.content as SentenceContent;
     const ids = [...new Set(c.items.map((i) => i.audioMediaId).filter(Boolean))];
-    const audioUrls = Object.fromEntries((await Promise.all(ids.map(async (id) => [id, await reviewMediaUrl(id).catch(() => null)] as const))).filter((e): e is [string, string] => !!e[1]));
+    const audioUrls = Object.fromEntries((await Promise.all(ids.map(async (id) => [id, await contentMediaUrl(id).catch(() => null)] as const))).filter((e): e is [string, string] => !!e[1]));
     body = (
       <div lang="fr" className="[--checkbar-bottom:0px]">
         <SentencePlayer preview title={a.title} level={a.level ?? ""} skills={a.skills ?? []} instructions={a.instructions ?? ""} maelTip={a.maelTip ?? ""} content={c} audioUrls={audioUrls} courseHref={back} nextHref={back} />
@@ -102,7 +102,7 @@ async function Preview({ params }: { params: Promise<{ activityId: string }> }) 
   } else if (type === "dictation") {
     const dc = a.content as DictationContent;
     const ids = [...new Set(dc.items.map((i) => i.audioMediaId).filter(Boolean))];
-    const audioUrls = Object.fromEntries((await Promise.all(ids.map(async (id) => [id, await reviewMediaUrl(id).catch(() => null)] as const))).filter((e): e is [string, string] => !!e[1]));
+    const audioUrls = Object.fromEntries((await Promise.all(ids.map(async (id) => [id, await contentMediaUrl(id).catch(() => null)] as const))).filter((e): e is [string, string] => !!e[1]));
     body = (
       <div lang="fr" className="[--checkbar-bottom:0px]">
         <DictationPlayer preview title={a.title} level={a.level ?? ""} skills={a.skills ?? []} instructions={a.instructions ?? ""} maelTip={a.maelTip ?? ""} content={dc} audioUrls={audioUrls} courseHref={back} nextHref={back} />
@@ -110,8 +110,8 @@ async function Preview({ params }: { params: Promise<{ activityId: string }> }) 
     );
   } else if (type === "role_play") {
     const rc = a.content as RolePlayContent;
-    const briefAudioUrl = rc.briefAudioMediaId ? await reviewMediaUrl(rc.briefAudioMediaId).catch(() => null) : null;
-    const images = (await Promise.all((rc.images ?? []).map(async (im) => ({ url: await reviewMediaUrl(im.mediaId).catch(() => null), caption: im.caption })))).filter((x): x is { url: string; caption: string } => !!x.url);
+    const briefAudioUrl = rc.briefAudioMediaId ? await contentMediaUrl(rc.briefAudioMediaId).catch(() => null) : null;
+    const images = (await Promise.all((rc.images ?? []).map(async (im) => ({ url: await contentMediaUrl(im.mediaId).catch(() => null), caption: im.caption })))).filter((x): x is { url: string; caption: string } => !!x.url);
     body = (
       <div className="mx-auto w-full max-w-5xl">
         <RolePlayPlayer
@@ -121,7 +121,7 @@ async function Preview({ params }: { params: Promise<{ activityId: string }> }) 
     );
   } else if (type === "writing_task") {
     const wc = a.content as WritingTaskContent;
-    const imageUrl = wc.imageMediaId ? await reviewMediaUrl(wc.imageMediaId).catch(() => null) : null;
+    const imageUrl = wc.imageMediaId ? await contentMediaUrl(wc.imageMediaId).catch(() => null) : null;
     body = (
       <div lang="fr">
         <WritingPlayer preview activityId={String(a._id)} title={a.title} level={a.level ?? ""} skills={a.skills ?? []} instructions={a.instructions ?? ""} maelTip={a.maelTip ?? ""} prompt={<RichText>{wc.prompt}</RichText>} imageUrl={imageUrl} content={wc} initial={null} courseHref={back} nextHref={back} />
@@ -130,7 +130,7 @@ async function Preview({ params }: { params: Promise<{ activityId: string }> }) 
   } else if (type === "repeat_after") {
     const rc = a.content as RepeatContent;
     const ids = [...new Set(rc.phrases.map((p) => p.audioMediaId).filter(Boolean))];
-    const audioUrls = Object.fromEntries((await Promise.all(ids.map(async (id) => [id, await reviewMediaUrl(id).catch(() => null)] as const))).filter((e): e is [string, string] => !!e[1]));
+    const audioUrls = Object.fromEntries((await Promise.all(ids.map(async (id) => [id, await contentMediaUrl(id).catch(() => null)] as const))).filter((e): e is [string, string] => !!e[1]));
     body = (
       <div lang="fr" className="[--checkbar-bottom:0px]">
         <RepeatPlayer preview title={a.title} level={a.level ?? ""} skills={a.skills ?? []} instructions={a.instructions ?? ""} maelTip={a.maelTip ?? ""} content={rc} audioUrls={audioUrls} courseHref={back} nextHref={back} />
@@ -138,7 +138,7 @@ async function Preview({ params }: { params: Promise<{ activityId: string }> }) 
     );
   } else if (type === "complete_words") {
     const cw = a.content as CompleteWordsContent;
-    const audioUrl = cw.audioMediaId ? await reviewMediaUrl(cw.audioMediaId).catch(() => null) : null;
+    const audioUrl = cw.audioMediaId ? await contentMediaUrl(cw.audioMediaId).catch(() => null) : null;
     body = (
       <div lang="fr" className="[--checkbar-bottom:0px]">
         <CompleteWordsPlayer preview title={a.title} level={a.level ?? ""} skills={a.skills ?? []} instructions={a.instructions ?? ""} maelTip={a.maelTip ?? ""} content={cw} audioUrl={audioUrl} courseHref={back} nextHref={back} />
@@ -146,9 +146,9 @@ async function Preview({ params }: { params: Promise<{ activityId: string }> }) 
     );
   } else if (type === "true_false_ng") {
     const tf = a.content as TfngContent;
-    const imageUrl = tf.imageMediaId ? await reviewMediaUrl(tf.imageMediaId).catch(() => null) : null;
+    const imageUrl = tf.imageMediaId ? await contentMediaUrl(tf.imageMediaId).catch(() => null) : null;
     const tfIds = [...new Set(tf.statements.map((s) => s.audioMediaId ?? "").filter(Boolean))];
-    const tfAudio = Object.fromEntries((await Promise.all(tfIds.map(async (id) => [id, await reviewMediaUrl(id).catch(() => null)] as const))).filter((e): e is [string, string] => !!e[1]));
+    const tfAudio = Object.fromEntries((await Promise.all(tfIds.map(async (id) => [id, await contentMediaUrl(id).catch(() => null)] as const))).filter((e): e is [string, string] => !!e[1]));
     body = (
       <div lang="fr" className="[--checkbar-bottom:0px]">
         <TfngPlayer preview title={a.title} level={a.level ?? ""} skills={a.skills ?? []} instructions={a.instructions ?? ""} maelTip={a.maelTip ?? ""} content={tf} imageUrl={imageUrl} audioUrls={tfAudio} courseHref={back} nextHref={back} />
@@ -157,7 +157,7 @@ async function Preview({ params }: { params: Promise<{ activityId: string }> }) 
   } else if (type === "match_pairs" || type === "listen_match") {
     const c = a.content as MatchContent;
     const ids = [...new Set(c.pairs.flatMap((p) => [p.audioMediaId, p.rightAudioMediaId ?? ""]).filter(Boolean))];
-    const audioUrls = Object.fromEntries((await Promise.all(ids.map(async (id) => [id, await reviewMediaUrl(id).catch(() => null)] as const))).filter((e): e is [string, string] => !!e[1]));
+    const audioUrls = Object.fromEntries((await Promise.all(ids.map(async (id) => [id, await contentMediaUrl(id).catch(() => null)] as const))).filter((e): e is [string, string] => !!e[1]));
     body = (
       <div lang="fr" className="[--checkbar-bottom:0px]">
         <MatchPlayer preview title={a.title} level={a.level ?? ""} skills={a.skills ?? []} instructions={a.instructions ?? ""} maelTip={a.maelTip ?? ""} content={c} audioUrls={audioUrls} courseHref={back} nextHref={back} listen={type === "listen_match"} />

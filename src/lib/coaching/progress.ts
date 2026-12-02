@@ -7,7 +7,7 @@ import { attendanceOf } from "./sessions";
 /*
  * Coaching progress (owner decision 2026-11-25): what each member did over a period — the daily
  * vocabulary (sentences written / expected, correct share, expressions in the notebook), tasks,
- * speaking challenges, Talk with Coach Ish calls, live sessions attended, goals, messages —, for the
+ * speaking challenges, Talk with Team Ish calls, live sessions attended, goals, messages —, for the
  * coach's « Progress » tab (members see their own) and the monthly report the coach sends to the
  * company (/admin/coaching/[id]/rapport). Tasks, challenges and goals are their state today;
  * everything else counts what happened in the period. Framework-free (tests/coaching-progress.test.ts).

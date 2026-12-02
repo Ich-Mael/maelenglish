@@ -3,7 +3,7 @@ import { RichTextEditor } from "@/components/admin/rich-text-editor";
 import { MAX_SECONDS, PREP_SECONDS, type ActivityType, type SpeakingChallengeContent, type ListeningContent, type GapsContent, type ListenGapsContent, type MatchContent, type SentenceContent, type TfngContent, type CompleteWordsContent, type RepeatContent, type WritingTaskContent, type DictationContent, type RolePlayContent, WRITING_MIN_WORDS, WRITING_MAX_WORDS, ROLEPLAY_DIFFICULTIES, ROLEPLAY_MINUTES, DIFFICULTY_LABEL } from "@/lib/lab/types";
 import { conversationEngine } from "@/lib/ai";
 import { VoicePicker } from "./voice-picker";
-import { reviewMediaUrl } from "@/lib/media";
+import { contentMediaUrl } from "@/lib/media";
 import { ListeningEditor } from "./listening-editor";
 import { GapsEditor } from "./gaps-editor";
 import { ListenGapsEditor } from "./listen-gaps-editor";
@@ -41,7 +41,7 @@ export async function ActivityFields({ type, content }: { type: ActivityType; co
     case "listen_choose": {
       const c = content as Partial<ListeningContent>;
       // Staff page (Labo rights checked by the page): clips are course content.
-      const audioUrl = c.audioMediaId ? await reviewMediaUrl(c.audioMediaId).catch(() => null) : null;
+      const audioUrl = c.audioMediaId ? await contentMediaUrl(c.audioMediaId).catch(() => null) : null;
       return (
         <>
           <RichTextEditor
@@ -59,22 +59,22 @@ export async function ActivityFields({ type, content }: { type: ActivityType; co
       return <GapsEditor initial={content as Partial<GapsContent>} />;
     case "true_false_ng": {
       const c = content as Partial<TfngContent>;
-      const imageUrl = c.imageMediaId ? await reviewMediaUrl(c.imageMediaId).catch(() => null) : null;
+      const imageUrl = c.imageMediaId ? await contentMediaUrl(c.imageMediaId).catch(() => null) : null;
       const ids = [...new Set((c.statements ?? []).map((s) => s.audioMediaId ?? "").filter(Boolean))];
-      const audioUrls = Object.fromEntries(await Promise.all(ids.map(async (id) => [id, await reviewMediaUrl(id).catch(() => null)] as const)));
+      const audioUrls = Object.fromEntries(await Promise.all(ids.map(async (id) => [id, await contentMediaUrl(id).catch(() => null)] as const)));
       return <TfngEditor initial={c} imageUrl={imageUrl} audioUrls={audioUrls} />;
     }
     case "dictation": {
       const c = content as Partial<DictationContent>;
       const ids = [...new Set((c.items ?? []).map((i) => i.audioMediaId).filter(Boolean))];
-      const audioUrls = Object.fromEntries(await Promise.all(ids.map(async (id) => [id, await reviewMediaUrl(id).catch(() => null)] as const)));
+      const audioUrls = Object.fromEntries(await Promise.all(ids.map(async (id) => [id, await contentMediaUrl(id).catch(() => null)] as const)));
       return <DictationEditor initial={c} audioUrls={audioUrls} tts={await ttsVoices()} />;
     }
     case "role_play": {
       const c = content as Partial<RolePlayContent>;
       const voices = await (conversationEngine()?.listVoices() ?? Promise.resolve([])).catch((e) => (console.error("[roleplay] voices", e), []));
-      const briefUrl = c.briefAudioMediaId ? await reviewMediaUrl(c.briefAudioMediaId).catch(() => null) : null;
-      const imageUrls = Object.fromEntries(await Promise.all((c.images ?? []).map(async (im) => [im.mediaId, await reviewMediaUrl(im.mediaId).catch(() => null)] as const)));
+      const briefUrl = c.briefAudioMediaId ? await contentMediaUrl(c.briefAudioMediaId).catch(() => null) : null;
+      const imageUrls = Object.fromEntries(await Promise.all((c.images ?? []).map(async (im) => [im.mediaId, await contentMediaUrl(im.mediaId).catch(() => null)] as const)));
       return (
         <>
           <RichTextEditor label="Situation (for the learner)" name="c_situation" minHeight={140} defaultValue={c.situation ?? ""} hint="In French, shown first. E.g. « Vous passez un premier entretien en visio pour un poste de chargé(e) de projet dans une ONG. »" />
@@ -95,14 +95,14 @@ export async function ActivityFields({ type, content }: { type: ActivityType; co
             <VoicePicker voices={voices} initialId={c.voiceId ?? ""} initialName={c.voiceName ?? ""} />
           </div>
           <p className="rounded-xl bg-brand-soft px-3 py-2 text-xs text-brand-deep">
-            The learner talks with the AI by voice (ElevenLabs, Claude Haiku 5.5 as the brain) and may pick a difficulty from 1 (very patient, slow) to 5 (fast, interrupts, pushes back). The AI never corrects during the call. At the end, Claude Sonnet 5.5 writes the debrief: scores, goals achieved, corrections, better ways to say it, 3 phrases to reuse and Coach Ish&apos;s tip (persona in AI usage → Coach Ish persona). Calls count against the learner&apos;s monthly AI minutes. Learners find ready role-plays on the Talk with Coach Ish page, and you can add them to a unit as an activity.
+            The learner talks with the AI by voice (ElevenLabs, Claude Haiku 5.5 as the brain) and may pick a difficulty from 1 (very patient, slow) to 5 (fast, interrupts, pushes back). The AI never corrects during the call. At the end, Claude Sonnet 5.5 writes the debrief: scores, goals achieved, corrections, better ways to say it, 3 phrases to reuse and Coach Ish&apos;s tip (persona in AI usage → Coach Ish persona). Calls count against the learner&apos;s monthly AI minutes. Learners find ready role-plays on the Talk with Team Ish page, and you can add them to a unit as an activity.
           </p>
         </>
       );
     }
     case "writing_task": {
       const c = content as Partial<WritingTaskContent>;
-      const imageUrl = c.imageMediaId ? await reviewMediaUrl(c.imageMediaId).catch(() => null) : null;
+      const imageUrl = c.imageMediaId ? await contentMediaUrl(c.imageMediaId).catch(() => null) : null;
       return (
         <>
           <RichTextEditor
@@ -142,12 +142,12 @@ export async function ActivityFields({ type, content }: { type: ActivityType; co
     case "repeat_after": {
       const c = content as Partial<RepeatContent>;
       const ids = [...new Set((c.phrases ?? []).map((p) => p.audioMediaId).filter(Boolean))];
-      const audioUrls = Object.fromEntries(await Promise.all(ids.map(async (id) => [id, await reviewMediaUrl(id).catch(() => null)] as const)));
+      const audioUrls = Object.fromEntries(await Promise.all(ids.map(async (id) => [id, await contentMediaUrl(id).catch(() => null)] as const)));
       return <RepeatEditor initial={c} audioUrls={audioUrls} tts={await ttsVoices()} />;
     }
     case "complete_words": {
       const c = content as Partial<CompleteWordsContent>;
-      const audioUrl = c.audioMediaId ? await reviewMediaUrl(c.audioMediaId).catch(() => null) : null;
+      const audioUrl = c.audioMediaId ? await contentMediaUrl(c.audioMediaId).catch(() => null) : null;
       return (
         <>
           <CompleteWordsEditor initial={c} />
@@ -158,19 +158,19 @@ export async function ActivityFields({ type, content }: { type: ActivityType; co
     case "sentence_builder": {
       const c = content as Partial<SentenceContent>;
       const ids = [...new Set((c.items ?? []).map((i) => i.audioMediaId).filter(Boolean))];
-      const audioUrls = Object.fromEntries(await Promise.all(ids.map(async (id) => [id, await reviewMediaUrl(id).catch(() => null)] as const)));
+      const audioUrls = Object.fromEntries(await Promise.all(ids.map(async (id) => [id, await contentMediaUrl(id).catch(() => null)] as const)));
       return <SentenceEditor initial={c} audioUrls={audioUrls} />;
     }
     case "match_pairs":
     case "listen_match": {
       const c = content as Partial<MatchContent>;
       const ids = [...new Set((c.pairs ?? []).flatMap((p) => [p.audioMediaId, p.rightAudioMediaId ?? ""]).filter(Boolean))];
-      const audioUrls = Object.fromEntries(await Promise.all(ids.map(async (id) => [id, await reviewMediaUrl(id).catch(() => null)] as const)));
+      const audioUrls = Object.fromEntries(await Promise.all(ids.map(async (id) => [id, await contentMediaUrl(id).catch(() => null)] as const)));
       return <MatchEditor initial={c} audioUrls={audioUrls} listen={type === "listen_match"} />;
     }
     case "listen_fill_gaps": {
       const c = content as Partial<ListenGapsContent>;
-      const audioUrl = c.audioMediaId ? await reviewMediaUrl(c.audioMediaId).catch(() => null) : null;
+      const audioUrl = c.audioMediaId ? await contentMediaUrl(c.audioMediaId).catch(() => null) : null;
       return (
         <>
           <RichTextEditor
@@ -187,8 +187,8 @@ export async function ActivityFields({ type, content }: { type: ActivityType; co
     case "speaking_challenge": {
       const c = content as Partial<SpeakingChallengeContent>;
       const [modelUrl, promptUrl] = await Promise.all([
-        c.modelAnswerAudioMediaId ? reviewMediaUrl(c.modelAnswerAudioMediaId).catch(() => null) : null,
-        c.promptMediaId ? reviewMediaUrl(c.promptMediaId).catch(() => null) : null,
+        c.modelAnswerAudioMediaId ? contentMediaUrl(c.modelAnswerAudioMediaId).catch(() => null) : null,
+        c.promptMediaId ? contentMediaUrl(c.promptMediaId).catch(() => null) : null,
       ]);
       return <SpeakingChallengeFields c={c} modelUrl={modelUrl} promptUrl={promptUrl} />;
     }

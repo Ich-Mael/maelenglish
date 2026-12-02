@@ -189,6 +189,10 @@ export function startDigestScheduler() {
       const { runCoachingWeekly } = await import("@/lib/coaching/weekly");
       const wk = await runCoachingWeekly();
       if (wk.ran) console.info(`[coaching] weekly summary: ${wk.emails} email(s)`);
+      // Talk with Team Ish calls the browser never reported: read and meter them.
+      const { settleStaleSessions } = await import("@/lib/conversation/service");
+      const st = await settleStaleSessions().catch((e) => (console.error("[roleplay] settle stale", e), { settled: 0 }));
+      if (st.settled) console.info(`[roleplay] settled ${st.settled} call(s)`);
     } catch (e) {
       console.error("[digest]", e);
     }

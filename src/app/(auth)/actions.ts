@@ -16,6 +16,7 @@ import {
   deleteUserSessions,
   findByIdentifier,
   hitRateLimit,
+  identifierKey,
   issueToken,
   redeemToken,
 } from "@/lib/auth/service";
@@ -38,7 +39,7 @@ export async function login(_: FormState, form: FormData): Promise<FormState> {
 
   await connectDB();
   const ip = await clientIp();
-  const idKey = `login:id:${identifier.toLowerCase()}`;
+  const idKey = `login:id:${identifierKey(identifier)}`;
   const [byIp, byId] = await Promise.all([hitRateLimit(`login:ip:${ip}`, 30, WINDOW), hitRateLimit(idKey, 10, WINDOW)]);
   if (!byIp.allowed || !byId.allowed) return { error: TOO_MANY, values };
 
@@ -71,7 +72,9 @@ export async function requestPasswordReset(_: FormState, form: FormData): Promis
     return { error: "Plusieurs comptes utilisent ce numéro : indiquez votre nom d'utilisateur.", values: { identifier } };
   }
   const user = found.user;
-  if (user?.email && user.isActive !== false) {
+  // At most 3 reset emails an hour per account (inbox flooding, audit 2026-12-01); same answer either way.
+  const perAccount = user ? await hitRateLimit(`reset:user:${user._id}`, 3, 60 * 60 * 1000) : { allowed: true };
+  if (user?.email && user.isActive !== false && perAccount.allowed) {
     const token = await issueToken(user._id, "reset");
     try {
       await sendPasswordResetEmail(user.email, { firstName: user.name, token });

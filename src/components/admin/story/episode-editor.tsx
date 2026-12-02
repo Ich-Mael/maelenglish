@@ -200,7 +200,7 @@ export function EpisodeEditor(p: Props) {
         {c.unit_id && refs?.unitSteps != null ? <p className="text-sm text-muted-foreground">{refs.unitSteps} lesson(s) and activities will be played in this episode.</p> : c.unit_id && c.unit_id !== p.initial.unit_id ? <p className="text-sm text-muted-foreground">Save to check the unit.</p> : null}
       </Section>
 
-      <Section title="5. Conversation — Talk with Coach Ish" open hint="The proof of mastery: a Lab « AI role-play » played by one of the season's characters (their name, personality, voice and avatar replace the scenario's). The debrief score decides if the learner goes on.">
+      <Section title="5. Conversation — Talk with Team Ish" open hint="The proof of mastery: a Lab « AI role-play » played by one of the season's characters (their name, personality, voice and avatar replace the scenario's). The debrief score decides if the learner goes on.">
         <div className="grid gap-3 sm:grid-cols-2">
           <Pick label="Character" value={conv.npc} onChange={(v) => set("conversation", { ...conv, npc: v })} options={[{ value: "", label: "— Choose —" }, ...npcs.map((x) => ({ value: x.id, label: x.name }))]} />
           <Num label="Debrief score needed (/100)" value={conv.pass_score} min={0} max={100} onChange={(v) => set("conversation", { ...conv, pass_score: v ?? 60 })} hint="Below it, the learner tries again (« Continue anyway » after 2 tries)." />

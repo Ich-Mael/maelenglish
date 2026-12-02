@@ -5,13 +5,14 @@
  *   npm run seed:roleplays [-- --ready]
  */
 import mongoose from "mongoose";
+import { DB_VAR, dbUri } from "../src/lib/db-uri";
 import { existsSync } from "node:fs";
 import { Activity } from "../src/models";
 import { cleanContent } from "../src/lib/lab/content";
 
 for (const f of [".env.local", ".env"]) if (existsSync(f)) process.loadEnvFile(f);
-const uri = process.env.APP_DB;
-if (!uri) throw new Error("APP_DB missing (.env.local).");
+const uri = dbUri(); // APP_DB (development) — APP_DB_PROD only with NODE_ENV=production
+if (!uri) throw new Error(`${DB_VAR} missing (.env.local).`);
 if (/afrohk/i.test(uri)) {
   console.error("Refused: APP_DB points to the AfroHK database.");
   process.exit(1);

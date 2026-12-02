@@ -1,4 +1,5 @@
 import mongoose, { Types } from "mongoose";
+import { setFeature } from "@/lib/features";
 import { MongoMemoryServer } from "mongodb-memory-server";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { Activity, CoachingSession, ConversationSession, Course, Enrollment, Media, Module, Step, StepProgress, Unit, User } from "@/models";
@@ -84,6 +85,10 @@ describe("coachings and access", () => {
     await expect(updateCoaching(coach, id, { coachId: admin.id })).rejects.toThrow("account managers");
     await setMembers(coach, id, [awa.id]);
     await expect(openCoaching(await user(), id)).rejects.toThrow();
+    // Only managers add people (members get the coaching's courses — audit 2026-12-01).
+    await expect(setMembers(coach, id, [awa.id, outsider.id])).rejects.toThrow("account managers add");
+    await setMembers(admin, id, [awa.id, outsider.id]);
+    expect((await openCoaching(outsider, id)).role).toBe("member");
   });
 
   it("group items and private items: a member never sees another member's", async () => {
@@ -145,8 +150,12 @@ describe("tasks on existing content", () => {
   it("assigns a course (enrols), a Lab activity, a challenge and a role-play; states per member", async () => {
     const { coach, awa, kofi, id } = await setup();
     const { c, st, lab, ch, rp } = await content();
+    // A suspended enrolment isn't reactivated by a coach (audit 2026-12-01).
+    await Enrollment.create({ userId: kofi.id, courseId: c._id, status: "suspended" });
     await addTask(coach, id, { kind: "course", courseId: String(c._id) });
     expect(await Enrollment.countDocuments({ courseId: c._id })).toBe(2);
+    expect((await Enrollment.findOne({ userId: kofi.id, courseId: c._id }).lean())!.status).toBe("suspended");
+    await Enrollment.updateOne({ userId: kofi.id, courseId: c._id }, { $set: { status: "active" } });
     const labTask = (await addTask(coach, id, { kind: "lab", activityId: String(lab._id) })).task;
     const chTask = (await addTask(coach, id, { kind: "challenge", activityId: String(ch._id), forUserId: kofi.id })).task;
     await addTask(coach, id, { kind: "roleplay", activityId: String(rp._id) });
@@ -180,6 +189,7 @@ describe("tasks on existing content", () => {
 
 describe("live sessions", () => {
   it("embedded call in the window (coach = owner), fallback link, reminders once", async () => {
+    await setFeature("coaching", true); // member emails go out once the coaching space is launched
     const { coach, awa, kofi, id } = await setup();
     const start = new Date(Date.now() + 30 * 60_000);
     const { session } = await scheduleSession(coach, id, { startsAt: start.toISOString(), durationMin: 60 });

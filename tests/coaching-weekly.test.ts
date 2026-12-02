@@ -1,4 +1,5 @@
 import mongoose, { Types } from "mongoose";
+import { setFeature } from "@/lib/features";
 import { MongoMemoryServer } from "mongodb-memory-server";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { Coaching, CoachingAssessment, CoachingSentence, CoachingSession, CoachingVocab, User, VocabWord } from "@/models";
@@ -63,6 +64,7 @@ describe("weekly coaching summary", () => {
   });
 
   it("runs on Mondays from 8:00, once a week, skipping members who turned it off and inactive coachings", async () => {
+    await setFeature("coaching", true); // member emails go out once the coaching space is launched
     const admin = await user("admin");
     const coach = await user("english-coach");
     const awa = await user();

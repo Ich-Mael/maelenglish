@@ -58,8 +58,9 @@ export async function updateCourse(courseId: string, input: CourseInput, setting
   c.imageUrl = input.imageUrl?.trim() ?? "";
   c.program = input.program ?? "";
   if (COURSE_LEVELS.includes(input.level as never)) c.level = input.level as CourseDoc["level"];
-  c.startDate = date(input.startDate);
-  c.endDate = date(input.endDate);
+  // Dates and Shop price: left out (undefined) when the editor isn't allowed to change them.
+  if (input.startDate !== undefined) c.startDate = date(input.startDate);
+  if (input.endDate !== undefined) c.endDate = date(input.endDate);
   if (input.price !== undefined) c.price = parsePrice(input.price);
   if (settings) {
     if (settings.isPublished !== undefined) c.isPublished = settings.isPublished;

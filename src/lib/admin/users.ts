@@ -70,14 +70,16 @@ export async function updateAccount(actor: Actor, userId: string, data: UserEdit
   const level = data.englishLevel?.trim() || undefined;
   if (level && level !== user.englishLevel && !isEnglishLevel(level)) throw new AdminError("English level: choose one of the CEFR levels (A1 to C2).");
   user.englishLevel = level;
-  if (data.coachName !== undefined) {
+  // Coach name and AI minutes are admin settings (audit 2026-12-01).
+  const admin = hasRole(actor, ADMIN_ROLES);
+  if (data.coachName !== undefined && admin) {
     const coachName = data.coachName.trim().replace(/\s+/g, " ");
     if (coachName.length > COACH_NAME_MAX) throw new AdminError(`Coach name: ${COACH_NAME_MAX} characters at most.`);
     user.coachName = coachName;
   }
   user.about = normalizeRich(data.about);
   if (data.maxDevices) user.maxDevices = Math.max(1, Math.min(20, Math.round(data.maxDevices)));
-  if (data.aiMonthlyMinutes !== undefined) {
+  if (data.aiMonthlyMinutes !== undefined && admin) {
     const m = data.aiMonthlyMinutes;
     if (m !== null && (!Number.isFinite(m) || m < 0 || m > 10000)) throw new AdminError("AI minutes: enter a number between 0 and 10,000, or leave empty.");
     user.aiMonthlyMinutes = m === null ? null : Math.round(m);

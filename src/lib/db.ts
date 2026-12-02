@@ -1,5 +1,6 @@
 import "server-only";
 import mongoose from "mongoose";
+import { DB_VAR, dbUri } from "./db-uri";
 
 /**
  * Cached Mongoose connection. In dev, Next.js reloads modules on every change,
@@ -23,9 +24,9 @@ const cache: MongooseCache = (globalForMongoose._mongoose ??= {
 export async function connectDB(): Promise<typeof mongoose> {
   if (cache.conn) return cache.conn;
 
-  const uri = process.env.APP_DB;
+  const uri = dbUri();
   if (!uri) {
-    throw new Error("APP_DB is not set (MongoDB connection string).");
+    throw new Error(`${DB_VAR} is not set (MongoDB connection string).`);
   }
 
   cache.promise ??= mongoose.connect(uri, { bufferCommands: false });

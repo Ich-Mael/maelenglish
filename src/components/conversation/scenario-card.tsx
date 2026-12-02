@@ -4,7 +4,7 @@ import type { ScenarioCard as Card } from "@/lib/conversation/queries";
 import { themeLabel } from "@/lib/lab/meta";
 import { DIFFICULTY_LABEL } from "@/lib/lab/types";
 
-/** A « Talk with Coach Ish » scenario: brand band (level, situation, best score), where it sits in the course, the partner, a red « Talk » call to action. */
+/** A « Talk with Team Ish » scenario: brand band (level, situation, best score), where it sits in the course, the partner, a red « Talk » call to action. */
 export function ScenarioCard({ c }: { c: Card }) {
   return (
     <Link href={`/partenaire/${c.activityId}`} className="group flex h-full flex-col overflow-hidden rounded-3xl border-2 border-transparent bg-card shadow-[0_6px_0_0_color-mix(in_oklab,var(--color-primary)_18%,transparent)] transition hover:-translate-y-0.5 hover:border-primary/30 motion-reduce:transition-none">

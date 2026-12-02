@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { WhenUsable } from "@/components/features/feature-gate";
 import { Suspense } from "react";
 import Link from "next/link";
 import { connection } from "next/server";
@@ -102,7 +103,9 @@ async function Home({ params }: { params: Promise<{ storyId: string }> }) {
           </div>
           {story.priceFcfa ? (
             <div className="grid justify-items-start gap-1 sm:justify-items-end">
-              <BuyButton kind="story" itemId={story.id} label={`Buy the season · ${formatFcfa(story.priceFcfa)}`} />
+              <WhenUsable feature="shop">
+                <BuyButton kind="story" itemId={story.id} label={`Buy the season · ${formatFcfa(story.priceFcfa)}`} />
+              </WhenUsable>
               <a href={waLink(`Bonjour, je voudrais accéder à la saison « ${story.title} » du mode histoire MaelEnglish.`)} target="_blank" rel="noopener" className="text-sm font-semibold text-primary hover:underline">
                 Questions? Ask us on WhatsApp
               </a>

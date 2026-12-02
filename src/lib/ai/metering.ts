@@ -52,13 +52,13 @@ export async function topUpSeconds(userId: string, now = new Date()): Promise<nu
 
 async function consumeTopUps(userId: string, seconds: number, now: Date) {
   let left = seconds;
-  const packs = await AiTopUp.find({ userId, expiresAt: { $gt: now }, secondsLeft: { $gt: 0 } }).sort({ expiresAt: 1 });
-  for (const p of packs) {
-    if (left <= 0) break;
+  // Atomic per pack (two calls finishing at once must not both spend the same seconds).
+  for (let guard = 0; left > 0 && guard < 20; guard++) {
+    const p = await AiTopUp.findOne({ userId, expiresAt: { $gt: now }, secondsLeft: { $gt: 0 } }).sort({ expiresAt: 1 }).select("_id secondsLeft").lean();
+    if (!p) break;
     const take = Math.min(left, p.secondsLeft);
-    p.secondsLeft -= take;
-    left -= take;
-    await p.save();
+    const r = await AiTopUp.updateOne({ _id: p._id, secondsLeft: { $gte: take } }, { $inc: { secondsLeft: -take } });
+    if (r.modifiedCount) left -= take;
   }
 }
 
