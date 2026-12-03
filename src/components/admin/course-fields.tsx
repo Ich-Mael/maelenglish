@@ -2,6 +2,7 @@ import { PROGRAMS } from "@/lib/catalog";
 import type { CourseDoc } from "@/models";
 import { toEditorHtml } from "@/lib/rich-text";
 import { RichTextEditor } from "./rich-text-editor";
+import { CourseImageField } from "./course-image-field";
 import { Checkbox, Input, Select, formatFcfa, isoDate } from "./ui";
 
 const LEVELS = [
@@ -40,7 +41,7 @@ export function CourseFields({ course, settings, wide }: { course?: Partial<Cour
           disabled={!settings}
           hint={settings ? "Sale price in the learners' Shop (published courses). Empty = not sold online." : "Set by admins."}
         />
-        <Input label="Image (link)" name="imageUrl" type="url" defaultValue={course?.imageUrl ?? ""} hint="Optional: otherwise the programme photo." />
+        <CourseImageField defaultValue={course?.imageUrl ?? ""} />
         <Input label="Session start" name="startDate" type="date" defaultValue={isoDate(course?.startDate)} disabled={!settings} hint={settings ? "Default dates for new enrolments." : "Set by admins."} />
         <Input label="Session end" name="endDate" type="date" defaultValue={isoDate(course?.endDate)} disabled={!settings} />
       </div>

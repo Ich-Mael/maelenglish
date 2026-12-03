@@ -55,6 +55,18 @@ describe("updateAccount", () => {
 });
 
 describe("content", () => {
+  it("course picture: an uploaded public image, an https link or nothing", async () => {
+    const ownerId = new Types.ObjectId();
+    const [img] = await Media.create([{ ownerId, kind: "image", key: `courses_images/image/t.webp`, mime: "image/webp", status: "ready", visibility: "public" }]);
+    const [rec] = await Media.create([{ ownerId, kind: "recording", key: `t/r.webm`, mime: "audio/webm", status: "ready", visibility: "private" }]);
+    const c = await content.createCourse({ title: "Pic", imageUrl: `/api/course-image/${img._id}` });
+    expect(c.imageUrl).toBe(`/api/course-image/${img._id}`);
+    await expect(content.createCourse({ title: "Pic", imageUrl: `/api/course-image/${rec._id}` })).rejects.toThrow(/upload it again/);
+    await expect(content.createCourse({ title: "Pic", imageUrl: "javascript:alert(1)" })).rejects.toThrow(/https/);
+    await content.updateCourse(String(c._id), { title: "Pic", imageUrl: " https://example.com/a.jpg " });
+    expect((await Course.findById(c._id).lean())!.imageUrl).toBe("https://example.com/a.jpg");
+  });
+
   it("creates, orders and deletes modules and lessons", async () => {
     const c = await content.createCourse({ title: "Aviation", program: "aviation", price: "30 000" });
     expect(c.price).toBe(30000);

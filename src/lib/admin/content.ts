@@ -1,5 +1,5 @@
 import { Types } from "mongoose";
-import { Course, Enrollment, Module, QuizAttempt, TeachingResource, Unit, User, STAFF_ROLES, COURSE_LEVELS, RESOURCE_TYPES, type CourseDoc, type ModuleDoc, type UnitDoc } from "@/models";
+import { Course, Enrollment, Media, Module, QuizAttempt, TeachingResource, Unit, User, STAFF_ROLES, COURSE_LEVELS, RESOURCE_TYPES, type CourseDoc, type ModuleDoc, type UnitDoc } from "@/models";
 import { CEFR_LEVELS } from "@/lib/lab/meta";
 import { AdminError } from "./errors";
 import { normalizeRich } from "@/lib/rich-text";
@@ -12,6 +12,24 @@ const oid = (id: string) => {
   return new Types.ObjectId(id);
 };
 const date = (v?: string | null) => (v ? new Date(`${v}T00:00:00`) : null);
+
+/** Uploaded course pictures are shown through this route (`src/app/api/course-image`). */
+export const COURSE_IMAGE_PATH = "/api/course-image/";
+const UPLOADED = /^\/api\/course-image\/([a-f0-9]{24})$/;
+
+/** Course picture: empty, an uploaded picture (Media kind « image », ready, public) or an https link. */
+async function cleanImageUrl(raw?: string): Promise<string> {
+  const v = (raw ?? "").trim();
+  if (!v) return "";
+  const m = UPLOADED.exec(v);
+  if (m) {
+    const media = await Media.findById(m[1]).select("kind status visibility").lean();
+    if (media?.kind !== "image" || media.status !== "ready" || media.visibility !== "public") throw new AdminError("The picture could not be found: upload it again.");
+    return v;
+  }
+  if (!/^https?:\/\/\S+$/i.test(v)) throw new AdminError("Image: upload a picture or paste a link starting with https://.");
+  return v;
+}
 
 /** « 30 000 » / « 30.000 » / « 30000 FCFA » → 30000; empty → null. */
 export function parsePrice(v?: string | null): number | null {
@@ -40,7 +58,7 @@ export async function createCourse(input: CourseInput): Promise<CourseDoc> {
   const c = await Course.create({
     title: input.title.trim(),
     description: normalizeRich(input.description),
-    imageUrl: input.imageUrl ?? "",
+    imageUrl: await cleanImageUrl(input.imageUrl),
     program: input.program ?? "",
     level: (COURSE_LEVELS.includes(input.level as never) ? input.level : "beginner") as CourseDoc["level"],
     startDate: date(input.startDate),
@@ -55,7 +73,7 @@ export async function updateCourse(courseId: string, input: CourseInput, setting
   if (!c) throw new AdminError("Course not found.");
   c.title = input.title.trim();
   c.description = normalizeRich(input.description);
-  c.imageUrl = input.imageUrl?.trim() ?? "";
+  c.imageUrl = await cleanImageUrl(input.imageUrl);
   c.program = input.program ?? "";
   if (COURSE_LEVELS.includes(input.level as never)) c.level = input.level as CourseDoc["level"];
   // Dates and Shop price: left out (undefined) when the editor isn't allowed to change them.
