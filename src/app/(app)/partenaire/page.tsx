@@ -45,8 +45,8 @@ async function Partner({ searchParams }: { searchParams: Promise<{ niveau?: stri
         <header className="relative grid gap-3 rounded-[2rem] bg-white p-3 shadow-[inset_0_1px_0_rgb(255_255_255),0_1px_2px_rgb(20_31_77/0.06),0_8px_16px_-4px_rgb(20_31_77/0.10),0_28px_56px_-18px_rgb(20_31_77/0.38)] ring-1 ring-primary/5 md:grid-cols-[minmax(0,1.05fr)_1fr] md:gap-0">
           <div className="relative aspect-[3/2] overflow-clip rounded-[1.6rem] border-[5px] border-white bg-[radial-gradient(circle_at_50%_40%,#0b5bd9_0%,#05319a_38%,#011544_75%)] shadow-[0_14px_28px_-10px_rgb(1_21_68/0.55),0_0_0_1px_rgb(20_31_77/0.08)] md:aspect-auto md:min-h-80">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/images/team-ish-768.webp" srcSet="/images/team-ish-768.webp 768w, /images/team-ish-1280.webp 1280w" sizes="(min-width: 768px) 32rem, 100vw" alt="Team Ish" width={768} height={512} className="absolute inset-0 size-full object-cover object-[50%_25%]" />
-            <span className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full border-2 border-coral bg-white px-3.5 py-1 text-sm font-extrabold whitespace-nowrap text-primary shadow-lg">Ready when you are!</span>
+            <img src="/images/team-ish-768.webp" srcSet="/images/team-ish-768.webp 768w, /images/team-ish-1280.webp 1280w" sizes="(min-width: 768px) 32rem, 100vw" alt="Team Ish: Anisha, Maël and Stacy" width={768} height={512} className="absolute inset-0 size-full object-cover object-[50%_25%]" />
+            <span className="absolute top-3 left-3 rounded-full border-2 border-coral bg-white px-3.5 py-1 text-sm font-extrabold whitespace-nowrap text-primary shadow-lg">Ready when you are!</span>
           </div>
           <div className="relative isolate grid content-center gap-6 overflow-clip rounded-[1.6rem] p-4 sm:p-6 lg:p-8">
             <span aria-hidden className="pointer-events-none absolute -right-20 -bottom-32 -z-10 size-80 rounded-full bg-[radial-gradient(circle,rgb(255_87_87/0.10),transparent_70%)]" />
