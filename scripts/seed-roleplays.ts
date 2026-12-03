@@ -13,10 +13,6 @@ import { cleanContent } from "../src/lib/lab/content";
 for (const f of [".env.local", ".env"]) if (existsSync(f)) process.loadEnvFile(f);
 const uri = dbUri(); // APP_DB (development) — APP_DB_PROD only with NODE_ENV=production
 if (!uri) throw new Error(`${DB_VAR} missing (.env.local).`);
-if (/afrohk/i.test(uri)) {
-  console.error("Refused: APP_DB points to the AfroHK database.");
-  process.exit(1);
-}
 
 type Seed = { title: string; level: string; theme: string; minutes: number; difficulty: number; situation: string; aiRole: string; learnerRole: string; setting: string; goals: string[]; phrases: string[]; twists: string[]; opening: string; tip: string };
 

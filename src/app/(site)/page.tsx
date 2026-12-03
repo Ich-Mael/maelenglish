@@ -128,6 +128,7 @@ function Programmes() {
             label="Programmes"
             prevLabel="Programmes précédents"
             nextLabel="Programmes suivants"
+            autoPlay={4500}
             heading={
               <>
                 <p className="text-xs font-bold tracking-wide text-coral-dark uppercase">Les bases, puis l&apos;anglais de votre secteur</p>

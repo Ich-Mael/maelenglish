@@ -2,7 +2,7 @@ import { DB_VAR, dbUri } from "@/lib/db-uri";
 
 /**
  * Startup configuration check (Node.js runtime only — loaded by instrumentation.ts).
- * Refuses to start without a database (or with the AfroHK one) and warns about
+ * Refuses to start without a database and warns about
  * missing production settings, visible in the Render logs.
  */
 export function checkConfig() {
@@ -14,12 +14,11 @@ export function checkConfig() {
   // APP_DB_PROD in production, APP_DB in development (src/lib/db-uri.ts).
   const db = dbUri();
   if (!db) fail(`${DB_VAR} manquant : définissez l'adresse de la base MongoDB MaelEnglish${prod ? " de production" : " de développement"}.`);
-  else if (/afrohk/i.test(db)) fail(`${DB_VAR} pointe vers la base AfroHK : utilisez la base MaelEnglish dédiée.`);
   if (!prod) return;
 
   const warn = (msg: string) => console.warn(`[config] ${msg}`);
   const url = process.env.APP_URL ?? "";
-  if (!url || /localhost|afrohk|onrender\.com/i.test(url)) {
+  if (!url || /localhost|onrender\.com/i.test(url)) {
     warn(`APP_URL = « ${url || "(vide)"} » : les liens des emails, le sitemap et les images de partage utiliseront cette adresse. Mettez le domaine définitif (https://…).`);
   }
   if (!process.env.EMAIL_HOST || !process.env.EMAIL_USERNAME || !process.env.EMAIL_PASSWORD) {

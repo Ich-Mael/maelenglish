@@ -13,10 +13,6 @@ for (const f of [".env.local", ".env"]) if (existsSync(f)) process.loadEnvFile(f
 
 const uri = dbUri(); // APP_DB (development) — APP_DB_PROD only with NODE_ENV=production
 if (!uri) throw new Error(`${DB_VAR} missing (.env.local).`);
-if (/afrohk/i.test(uri)) {
-  console.error("Refused: APP_DB points to the AfroHK database.");
-  process.exit(1);
-}
 // A trailing « . » (copied from a sentence) is ignored.
 const file = process.argv.slice(2).find((a) => !a.startsWith("--"))?.replace(/\.$/, "");
 if (!file || !existsSync(file)) {
