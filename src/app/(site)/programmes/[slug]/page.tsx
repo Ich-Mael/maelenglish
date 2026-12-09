@@ -11,6 +11,7 @@ import {
   CalendarDays,
   ChevronRight,
   CircleCheck,
+  Gauge,
   Laptop,
   Layers,
   MessageSquareText,
@@ -30,6 +31,7 @@ import { PhraseFlip } from "@/components/site/phrase-flip";
 import { BUTTON, Container, PhraseCard, Pill, SectionHead } from "@/components/site/ui";
 import { JsonLd, courseJsonLd } from "@/components/site/json-ld";
 import { EnrolledCta } from "@/components/site/enrolled-cta";
+import { WhenLaunched } from "@/components/features/feature-gate";
 
 export function generateStaticParams() {
   return PROGRAMS.map((p) => ({ slug: p.slug }));
@@ -114,9 +116,25 @@ function Hero({ program: p, role }: { program: Program; role: string }) {
                 </Link>
               )}
             </EnrolledCta>
-            <a href="#contenu" className={BUTTON.ghost}>
-              Le contenu <ArrowDown className="size-4" aria-hidden />
-            </a>
+            {p.details ? (
+              // Essentials: the free placement test tells which level to start with (once launched).
+              <WhenLaunched
+                feature="placement"
+                fallback={
+                  <a href="#niveaux" className={BUTTON.ghost}>
+                    Les niveaux <ArrowDown className="size-4" aria-hidden />
+                  </a>
+                }
+              >
+                <Link href="/test-de-niveau" className={BUTTON.ghost}>
+                  <Gauge className="size-4" aria-hidden /> Test de niveau gratuit
+                </Link>
+              </WhenLaunched>
+            ) : (
+              <a href="#contenu" className={BUTTON.ghost}>
+                Le contenu <ArrowDown className="size-4" aria-hidden />
+              </a>
+            )}
           </div>
         </div>
         <div className="relative mx-auto w-full max-w-sm lg:max-w-none">
@@ -233,14 +251,17 @@ function EssentialsDetails({ program: p }: { program: Program }) {
     <>
       <section id="niveaux" className="py-16 sm:py-20">
         <Container>
-          <SectionHead pill="Votre parcours" title={`${d.levels.length} niveaux de 8 semaines`} />
-          <div className="grid gap-5 md:grid-cols-2">
+          <SectionHead pill="Votre parcours" title={`${d.levels.length} niveaux de 8 semaines`} text="De Beginner à Advanced : commencez au niveau qui vous correspond, puis passez au suivant." />
+          <div className={`grid gap-5 ${d.levels.length >= 3 ? "lg:grid-cols-3" : "md:grid-cols-2"}`}>
             {d.levels.map((l, i) => (
-              <div key={l.badge} className="relative rounded-3xl border-2 border-border bg-card p-6">
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-primary px-3 py-1 text-xs font-bold text-white">
-                  {l.badge}
-                </span>
-                <h3 className="mt-3 text-2xl font-extrabold text-brand-deep">{l.title}</h3>
+              <div key={l.badge} className="relative flex flex-col rounded-3xl border-2 border-border bg-card p-6">
+                <p className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-primary px-3 py-1 text-xs font-bold text-white">{l.badge}</span>
+                  <span className="rounded-full border-2 border-coral/40 px-2.5 py-0.5 text-xs font-bold text-coral-dark">{l.cefr}</span>
+                </p>
+                <h3 className="mt-3 text-2xl font-extrabold text-brand-deep">
+                  {l.title.split(" ").slice(0, -1).join(" ")} <span className="text-primary">{l.title.split(" ").at(-1)}</span>
+                </h3>
                 <p className="mt-2 text-ink/85">{l.text}</p>
                 <ul className="mt-4 flex flex-wrap gap-2">
                   {l.tags.map((t) => (
@@ -250,11 +271,25 @@ function EssentialsDetails({ program: p }: { program: Program }) {
                   ))}
                 </ul>
                 {i < d.levels.length - 1 && (
-                  <ArrowRight className="absolute top-1/2 -right-4 z-10 hidden size-8 -translate-y-1/2 rounded-full border-2 border-border bg-card p-1.5 text-primary md:block" aria-hidden />
+                  <ArrowRight className={`absolute top-1/2 -right-4 z-10 hidden size-8 -translate-y-1/2 rounded-full border-2 border-border bg-card p-1.5 text-primary ${d.levels.length >= 3 ? "lg:block" : "md:block"}`} aria-hidden />
                 )}
               </div>
             ))}
           </div>
+          <WhenLaunched feature="placement">
+            <div className="mt-8 grid items-center gap-5 rounded-[2rem] border-2 border-coral bg-white p-6 sm:p-8 lg:grid-cols-[1.5fr_1fr]">
+              <div>
+                <Pill>Gratuit · 25 minutes</Pill>
+                <h3 className="mt-3 text-2xl font-extrabold text-brand-deep sm:text-3xl">Quel niveau est fait pour vous ?</h3>
+                <p className="mt-2 text-ink/85">
+                  Grammaire, vocabulaire, écoute, puis une courte conversation avec Team Ish pour mesurer votre oral. Vous recevez tout de suite votre niveau (A1 à C1), vos priorités et le niveau Essentials recommandé.
+                </p>
+              </div>
+              <Link href="/test-de-niveau" className={BUTTON.coral}>
+                Faire le test de niveau <ArrowRight className="size-5" aria-hidden />
+              </Link>
+            </div>
+          </WhenLaunched>
         </Container>
       </section>
 

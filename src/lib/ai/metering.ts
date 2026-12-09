@@ -44,6 +44,12 @@ export async function recordUsage(
   }
 }
 
+/** A paid call made for a visitor without an account (placement test): cost and platform budget only. */
+export async function recordVisitorUsage(u: { kind: AiKind; feature: string; provider: string; seconds?: number; tokens?: number; costMicros?: number; ref?: string }, now = new Date()) {
+  const day = dayKey(now);
+  await AiUsage.create({ userId: null, ...u, day, month: monthOf(day) });
+}
+
 /** Bought minutes still valid (seconds). */
 export async function topUpSeconds(userId: string, now = new Date()): Promise<number> {
   const [row] = await AiTopUp.aggregate<{ s: number }>([{ $match: { userId: new Types.ObjectId(userId), expiresAt: { $gt: now }, secondsLeft: { $gt: 0 } } }, { $group: { _id: null, s: { $sum: "$secondsLeft" } } }]);
@@ -139,6 +145,7 @@ export async function usageReport(now = new Date(), days = 14) {
   const byId = new Map(users.map((u) => [String(u._id), u]));
   const rows: UsageRow[] = perUser.map((r) => {
     const u = byId.get(String(r._id));
+    if (r._id === null) return { userId: "", name: "Visitors (placement test)", username: "", seconds: r.seconds, costMicros: r.costMicros, calls: r.calls };
     return { userId: String(r._id), name: u ? `${u.name} ${u.surname}` : "Compte supprimé", username: u?.username ?? "", seconds: r.seconds, costMicros: r.costMicros, calls: r.calls };
   });
   return {

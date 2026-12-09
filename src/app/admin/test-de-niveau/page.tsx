@@ -1,0 +1,221 @@
+import type { Metadata } from "next";
+import { Suspense } from "react";
+import Link from "next/link";
+import { connection } from "next/server";
+import { redirect } from "next/navigation";
+import { BarChart3, Briefcase, Download, Mail, MessagesSquare, Search, Settings } from "lucide-react";
+import { actorOf, requireStaff } from "@/lib/admin/context";
+import { can } from "@/lib/admin/permissions";
+import { listAttempts } from "@/lib/placement/report";
+import { PROGRAMMES } from "@/lib/placement/report-templates";
+import { placementReady } from "@/lib/placement/audio";
+import { isLaunched } from "@/lib/features";
+import type { ProgrammeId } from "@/lib/placement/scoring";
+import { displayPhone, normalizePhone } from "@/lib/phone";
+import { EmptyState, PageHeader, fmtDate, inputCls } from "@/components/admin/ui";
+import { StatusSelect } from "@/components/admin/placement/status-select";
+import { PageSkeleton } from "@/components/learn/ui";
+import { cn } from "cn";
+
+export const metadata: Metadata = { title: "Placement tests" };
+
+const SPEAKING: Record<string, { label: string; cls: string }> = {
+  not_taken: { label: "No speaking part", cls: "bg-muted text-muted-foreground" },
+  pending_review: { label: "Speaking to review", cls: "border border-coral bg-white text-coral-dark" },
+  reviewed: { label: "Speaking reviewed", cls: "bg-brand-soft text-primary" },
+};
+const LEVELS = ["Pré-A1", "A1", "A2", "B1", "B2", "C1"];
+type SP = { q?: string; oral?: string; niveau?: string; depuis?: string; statut?: string };
+
+async function Attempts({ searchParams }: { searchParams: Promise<SP> }) {
+  const me = await requireStaff("/admin/test-de-niveau");
+  const actor = actorOf(me);
+  if (!can.viewPlacement(actor)) redirect("/admin");
+  await connection();
+  const sp = await searchParams;
+  const q = (sp.q ?? "").slice(0, 80);
+  const speaking = ["not_taken", "pending_review", "reviewed"].includes(sp.oral ?? "") ? sp.oral! : "";
+  const level = LEVELS.includes(sp.niveau ?? "") ? sp.niveau! : "";
+  const from = /^\d{4}-\d{2}-\d{2}$/.test(sp.depuis ?? "") ? sp.depuis! : "";
+  const status = ["new", "contacted", "closed"].includes(sp.statut ?? "") ? sp.statut! : "";
+  const [r, ready, launched] = await Promise.all([listAttempts({ q, speaking, level, from, status }), placementReady(), isLaunched("placement")]);
+  const params = (p: Record<string, string>) => {
+    const u = new URLSearchParams({ ...(q ? { q } : {}), ...(speaking ? { oral: speaking } : {}), ...(level ? { niveau: level } : {}), ...(from ? { depuis: from } : {}), ...(status ? { statut: status } : {}), ...p });
+    for (const [k, v] of [...u.entries()]) if (!v) u.delete(k);
+    return u.size ? `?${u}` : "";
+  };
+  const tabs = [
+    { value: "", label: "All", n: r.written },
+    { value: "pending_review", label: "Speaking to review", n: r.speaking.pending_review ?? 0 },
+    { value: "reviewed", label: "Reviewed", n: r.speaking.reviewed ?? 0 },
+    { value: "not_taken", label: "No speaking part", n: r.speaking.not_taken ?? 0 },
+  ];
+  const manage = can.managePlacement(actor);
+
+  return (
+    <div className="grid max-w-6xl gap-5">
+      <PageHeader
+        title="Placement tests"
+        subtitle="People who took the free placement test (/test-de-niveau) without an account: their level, the recommended Essentials programme, and the Team Ish call to review."
+        actions={
+          <div className="flex flex-wrap gap-2">
+            <Link href="/admin/test-de-niveau/stats" className="inline-flex h-10 items-center gap-2 rounded-xl border-2 border-border bg-white px-3.5 text-sm font-semibold text-brand-deep hover:border-primary/40">
+              <BarChart3 className="size-4" aria-hidden /> Item statistics
+            </Link>
+            {manage && (
+              <Link href="/admin/test-de-niveau/reglages" className="inline-flex h-10 items-center gap-2 rounded-xl border-2 border-border bg-white px-3.5 text-sm font-semibold text-brand-deep hover:border-primary/40">
+                <Settings className="size-4" aria-hidden /> Settings & audio
+              </Link>
+            )}
+            <a href={`/admin/test-de-niveau/export${params({})}`} className="inline-flex h-10 items-center gap-2 rounded-xl border-2 border-border bg-white px-3.5 text-sm font-semibold text-brand-deep hover:border-primary/40">
+              <Download className="size-4" aria-hidden /> Export CSV
+            </a>
+          </div>
+        }
+      />
+
+      {(!ready.ready || !launched) && (
+        <p className="rounded-2xl border-2 border-coral/50 bg-white p-4 text-sm text-ink">
+          {!ready.ready ? (
+            <>
+              The test can&apos;t run yet: audio missing ({ready.missing.join(", ")}).{" "}
+              {manage && (
+                <Link href="/admin/test-de-niveau/reglages" className="font-semibold text-primary underline">
+                  Generate it
+                </Link>
+              )}
+            </>
+          ) : (
+            <>
+              Not launched: only staff can take the test.{" "}
+              {manage && (
+                <Link href="/admin/fonctionnalites" className="font-semibold text-primary underline">
+                  Launch it
+                </Link>
+              )}
+            </>
+          )}
+        </p>
+      )}
+
+      <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {[
+          { label: "Finished (email given)", value: r.written, accent: false },
+          { label: "Speaking to review", value: r.speaking.pending_review ?? 0, accent: (r.speaking.pending_review ?? 0) > 0 },
+          { label: "Started", value: r.started, accent: false },
+          { label: "Completion rate", value: r.started ? `${Math.round((r.written / r.started) * 100)} %` : "—", accent: false },
+        ].map((x) => (
+          <div key={x.label} className={cn("flex flex-col-reverse rounded-2xl border bg-card px-4 py-3", x.accent ? "border-coral/50" : "border-border")}>
+            <dt className="text-xs font-semibold text-muted-foreground">{x.label}</dt>
+            <dd className={cn("font-heading text-2xl font-extrabold tabular-nums", x.accent ? "text-coral-dark" : "text-brand-deep")}>{x.value}</dd>
+          </div>
+        ))}
+      </dl>
+
+      <div className="grid gap-3 rounded-2xl border border-border bg-card p-3">
+        <form action="/admin/test-de-niveau" className="flex flex-wrap gap-2">
+          {speaking && <input type="hidden" name="oral" value={speaking} />}
+          <label className="relative min-w-0 flex-1">
+            <span className="sr-only">Search</span>
+            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+            <input name="q" defaultValue={q} placeholder="Search a name, email, phone or field…" className={cn(inputCls, "pl-9")} />
+          </label>
+          <select name="niveau" defaultValue={level} className={cn(inputCls, "w-auto")} aria-label="Level">
+            <option value="">All levels</option>
+            {LEVELS.map((l) => (
+              <option key={l} value={l}>
+                {l}
+              </option>
+            ))}
+          </select>
+          <select name="statut" defaultValue={status} className={cn(inputCls, "w-auto")} aria-label="Follow-up">
+            <option value="">Any follow-up</option>
+            <option value="new">To contact</option>
+            <option value="contacted">Contacted</option>
+            <option value="closed">Closed</option>
+          </select>
+          <label className="flex items-center gap-1.5 text-sm text-muted-foreground">
+            Since
+            <input type="date" name="depuis" defaultValue={from} className={cn(inputCls, "w-auto")} />
+          </label>
+          <button type="submit" className="h-10 rounded-xl bg-primary px-4 text-sm font-bold text-white hover:brightness-110">
+            Search
+          </button>
+        </form>
+        <nav aria-label="Speaking part" className="flex flex-wrap gap-1.5">
+          {tabs.map((t) => (
+            <Link key={t.value || "all"} href={`/admin/test-de-niveau${params({ oral: t.value })}`} className={cn("inline-flex items-center gap-1.5 rounded-full border-2 px-3 py-1 text-sm font-semibold", speaking === t.value ? "border-primary bg-primary text-white" : "border-border bg-white text-brand-deep hover:border-primary/40")}>
+              {t.label}
+              <span className={cn("rounded-full px-1.5 text-xs tabular-nums", speaking === t.value ? "bg-white/20" : "bg-muted")}>{t.n}</span>
+            </Link>
+          ))}
+        </nav>
+      </div>
+
+      {r.rows.length === 0 ? (
+        <EmptyState>{q || speaking || level || from || status ? "No test matches these filters." : "No finished test yet. Share the link: /test-de-niveau"}</EmptyState>
+      ) : (
+        <ul className="grid gap-3">
+          {r.rows.map((d) => {
+            const l = d.lead!;
+            const sp = SPEAKING[d.speakingStatus ?? "not_taken"];
+            const phone = l.phone ? normalizePhone(l.phone) : null;
+            return (
+              <li key={String(d._id)} className={cn("grid gap-3 rounded-2xl border bg-card p-4 sm:grid-cols-[auto_1fr_auto] sm:items-center", d.speakingStatus === "pending_review" ? "border-coral/40" : "border-border")}>
+                <span className="flex size-14 shrink-0 flex-col items-center justify-center rounded-2xl bg-gradient-to-br from-primary to-brand-deep text-white">
+                  <span className="font-heading text-lg leading-none font-extrabold">{d.overallLevel || "—"}</span>
+                  <span className="text-[10px] font-semibold opacity-80">{d.overallScore ?? "—"}/100</span>
+                </span>
+                <div className="min-w-0">
+                  <p className="flex flex-wrap items-center gap-x-2">
+                    <Link href={`/admin/test-de-niveau/${d._id}`} className="font-heading text-lg font-extrabold text-brand-deep hover:text-primary">
+                      {l.firstName} {l.lastName}
+                    </Link>
+                    {l.field && (
+                      <span className="inline-flex items-center gap-1 text-sm text-ink/70">
+                        <Briefcase className="size-3.5" aria-hidden /> {l.field}
+                      </span>
+                    )}
+                  </p>
+                  <p className="text-sm text-muted-foreground">
+                    {l.email}
+                    {l.phone ? ` · ${displayPhone(l.phone)}` : ""} · {fmtDate(d.writtenAt)} · {PROGRAMMES[d.recommendedProgramme as ProgrammeId]?.name ?? "—"}
+                  </p>
+                  <p className="mt-1 flex flex-wrap gap-1.5">
+                    <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-bold", sp.cls)}>{sp.label}</span>
+                    {d.call?.status === "debriefed" && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2.5 py-0.5 text-xs font-semibold text-brand-deep">
+                        <MessagesSquare className="size-3" aria-hidden /> Call {d.call.score ?? "—"}/100
+                      </span>
+                    )}
+                    {d.isRetake && <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-semibold text-muted-foreground">Retake</span>}
+                    {(d.tabSwitches ?? 0) > 2 && <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-semibold text-muted-foreground">Left the tab {d.tabSwitches}×</span>}
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {phone && (
+                    <a href={`https://wa.me/${phone.replace(/\D/g, "")}?text=${encodeURIComponent(`Bonjour ${l.firstName}, c'est l'équipe MaelEnglish. Merci d'avoir passé notre test de niveau (résultat : ${d.overallLevel}). Avez-vous des questions sur le programme recommandé ?`)}`} target="_blank" rel="noopener" className="inline-flex h-9 items-center rounded-xl border-2 border-border px-3 text-sm font-semibold text-brand-deep hover:border-primary/40">
+                      WhatsApp
+                    </a>
+                  )}
+                  <a href={`mailto:${l.email}`} className="inline-flex size-9 items-center justify-center rounded-xl border-2 border-border text-brand-deep hover:border-primary/40" aria-label={`Email ${l.firstName}`}>
+                    <Mail className="size-4" aria-hidden />
+                  </a>
+                  <StatusSelect id={String(d._id)} status={d.status ?? "new"} />
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+export default function Page({ searchParams }: { searchParams: Promise<SP> }) {
+  return (
+    <Suspense fallback={<PageSkeleton />}>
+      <Attempts searchParams={searchParams} />
+    </Suspense>
+  );
+}

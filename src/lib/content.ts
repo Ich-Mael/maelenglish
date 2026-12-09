@@ -10,7 +10,7 @@ export const METHOD_STEPS = [
 
 export const METHOD_FACTS = [
   "Programmes métiers : 12 semaines, 50 h de contenu",
-  "MaelEnglish Essentials : 2 niveaux de 8 semaines, 80 h",
+  "MaelEnglish Essentials : 3 niveaux de 8 semaines, 120 h",
   "100 % en ligne",
 ];
 

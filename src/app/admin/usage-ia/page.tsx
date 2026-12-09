@@ -114,11 +114,17 @@ async function Usage() {
               </thead>
               <tbody>
                 {r.rows.map((u) => (
-                  <tr key={u.userId} className="border-t border-border">
+                  <tr key={u.userId || "visitors"} className="border-t border-border">
                     <td className="py-2 pr-4">
-                      <Link href={`/admin/utilisateurs/${u.userId}`} className="font-semibold text-brand-deep hover:text-primary">
-                        {u.name}
-                      </Link>
+                      {u.userId ? (
+                        <Link href={`/admin/utilisateurs/${u.userId}`} className="font-semibold text-brand-deep hover:text-primary">
+                          {u.name}
+                        </Link>
+                      ) : (
+                        <Link href="/admin/test-de-niveau" className="font-semibold text-brand-deep hover:text-primary">
+                          {u.name}
+                        </Link>
+                      )}
                       <span className="ml-2 text-muted-foreground">{u.username}</span>
                     </td>
                     <td className="py-2 pr-4 tabular-nums">{minutes(u.seconds)}</td>

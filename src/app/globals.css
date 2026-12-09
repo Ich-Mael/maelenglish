@@ -351,5 +351,5 @@ html {
 @media print {
   .no-print { display: none !important; }
   body { background: #fff !important; }
-  .diagnostic-report section { break-inside: avoid; box-shadow: none !important; }
+  .diagnostic-report section, #placement-report section { break-inside: avoid; box-shadow: none !important; }
 }

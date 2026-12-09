@@ -49,7 +49,7 @@ const learnerWords = (t: ConversationTurn[]) => t.filter((x) => x.role === "user
 const tooShort = (t: ConversationTurn[]) => t.filter((x) => x.role === "user").length < MIN_LEARNER_TURNS || learnerWords(t) < MIN_LEARNER_WORDS;
 
 /** The provider agent for this scenario version at this difficulty (created once, shared by learners). */
-async function agentFor(engine: ConversationEngine, activity: Pick<ActivityDoc, "_id" | "title" | "level" | "content">, difficulty: number, variant = ""): Promise<string> {
+export async function agentFor(engine: ConversationEngine, activity: Pick<ActivityDoc, "_id" | "title" | "level" | "content">, difficulty: number, variant = ""): Promise<string> {
   const spec = agentSpec(activity.title, activity.content as RolePlayContent, difficulty, activity.level ?? "");
   const key = createHash("sha256").update(`${engine.name}\n${JSON.stringify(spec)}`).digest("hex").slice(0, 40);
   const found = await ConversationAgent.findOne({ key }).lean();

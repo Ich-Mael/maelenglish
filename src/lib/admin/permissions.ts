@@ -20,6 +20,10 @@ export const can = {
   /** /admin at all. */
   enterAdmin: (a: Actor) => isAdmin(a) || a.role === "account-manager" || isTeacher(a),
   manageUsers: (a: Actor) => isAdmin(a) || a.role === "account-manager",
+  /** Placement test results (leads, coach review of the speaking part, item statistics). */
+  viewPlacement: (a: Actor) => isAdmin(a) || a.role === "account-manager" || isTeacher(a),
+  /** Placement test settings: the Team Ish conversation, voices and audio. */
+  managePlacement: (a: Actor) => isAdmin(a),
   createCourse: (a: Actor) => isAdmin(a),
   deleteCourse: (a: Actor) => isAdmin(a),
   /** Course settings that affect access: publication, instructors, challenge mode. */

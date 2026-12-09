@@ -34,6 +34,9 @@ export function SiteFooter() {
           <WhenLaunched feature="diagnostic">
             <FooterLink href="/diagnostic">Diagnostic gratuit</FooterLink>
           </WhenLaunched>
+          <WhenLaunched feature="placement">
+            <FooterLink href="/test-de-niveau">Test de niveau gratuit</FooterLink>
+          </WhenLaunched>
           <FooterLink href="/#methode">La méthode</FooterLink>
           <FooterLink href="/inscription">S&apos;inscrire</FooterLink>
           <FooterLink href="/connexion">Espace apprenant</FooterLink>

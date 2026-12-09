@@ -11,7 +11,8 @@ export type AiKind = (typeof AI_KINDS)[number];
 
 const aiUsageSchema = new Schema(
   {
-    userId: { type: Schema.Types.ObjectId, ref: "User", required: true },
+    /** null = a visitor without an account (placement test call, its job words). */
+    userId: { type: Schema.Types.ObjectId, ref: "User", default: null },
     kind: { type: String, enum: AI_KINDS, required: true },
     /** What it was for, e.g. "drill", "debrief", "roleplay", "shadowing". */
     feature: { type: String, default: "" },
@@ -80,6 +81,18 @@ const appSettingsSchema = new Schema(
     vocabularyVoices: {
       us: { id: { type: String, default: "cgSgspJ2msm6clMCkdW9" }, name: { type: String, default: "Jessica" } },
       gb: { id: { type: String, default: "JBFqnCBsd6RMkjVDRZzb" }, name: { type: String, default: "George" } },
+    },
+    /**
+     * Placement test (Admin → Placement test → Settings): the Lab role-play used for the Team Ish
+     * call (tagged « placement »), the partner's name shown, and the ElevenLabs voice of each
+     * speaker of the listening clips ({ stacy: { id, name } … }).
+     */
+    placement: {
+      activityId: { type: Schema.Types.ObjectId, ref: "Activity", default: null },
+      partnerName: { type: String, default: "Anisha" },
+      voices: { type: Schema.Types.Mixed, default: {} },
+      /** Link for « Réserver un appel conseil » (empty = WhatsApp). */
+      bookingUrl: { type: String, default: "" },
     },
     /** Coach Ish persona (spec AIC-07): the coach's voice in role-play help and debriefs. */
     persona: {

@@ -90,6 +90,14 @@ All providers sit behind internal interfaces in `src/lib/ai/` (`SpeechService`, 
 - **Trust**: the amount is set by the server; access is given only after a server-to-server check with CinetPay says ACCEPTED with the same amount and currency, and only once (`fulfilledAt` claimed atomically). The notification and return URLs only say which transaction to re-check. Development without keys: a simulated checkout page; production without keys: payments off.
 - The CinetPay docs host couldn't be reached while building (2026-11-24): field names follow the v2 API as known — verify with a real test payment once the merchant keys are set.
 
+### Placement test (owner spec PLACEMENT_TEST_SPEC.md, decisions 2026-12-08)
+
+- A **marketing product** (public, no account) that shows off Talk with Team Ish: the written part (grammar, vocabulary, listening, pronunciation — **shortened to 3 questions per CEFR level**, 15 + 15) is followed, after the email, by an optional **read-aloud check** (the browser's free speech recognition, re-scored on the server) and a **3-minute call with Team Ish** (an ElevenLabs agent of a Lab role-play tagged « placement », at the difficulty of the written level). The call replaces the spec's 3 recordings scored by a coach: the debrief gives a speaking level at once and the report quotes the person's own sentences corrected; a coach may still review (1–4 scores, comment, programme override) and publish.
+- Programmes = **MaelEnglish Essentials Beginner / Intermediate / Advanced** (not the spec's « Niveau 1/2/3 » of a Business English syllabus), all linked to `/programmes/essentials`.
+- Listening clips voiced by Team Ish (Stacy, Maël, Anisha) and guests with ElevenLabs voices chosen per speaker, generated once by staff; P05 / P06 recorded by a person.
+- MongoDB instead of the spec's SQL tables (`PlacementAttempt` embeds responses), server actions instead of REST routes, the bank in TypeScript (`src/lib/placement/bank.ts`) checked by tests instead of a JSON file + `content:validate`, staff pages in Admin (English) instead of `/coach/placement`.
+- Visitor costs (the call, its debrief, job words) are `AiUsage` rows **without a user** (`userId: null`): they count in the platform's Talk with Team Ish budget, not in any learner's minutes. Abuse limits: one call per attempt and per email every 30 days, 3 calls per IP a day, 40 an hour site-wide, 3 minutes each.
+
 ## Metering
 - `AiUsage` records every paid call: learner, kind, units (audio seconds or tokens), estimated cost, day.
 - Before any paid call, check the learner's monthly cap. The default is set in admin and can be overridden per learner. Staff previews don't count against learner caps.

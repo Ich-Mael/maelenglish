@@ -19,7 +19,24 @@ export type LiveLine = { role: "agent" | "user"; text: string };
 
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
-type Props = { sessionId: string; signedUrl: string; limitS: number; aiName: string; avatarSrc: string; monthLeftS?: number | null; onEnded: (reason: "user" | "time" | "agent" | "error", error?: string) => void };
+type Props = {
+  sessionId: string;
+  signedUrl: string;
+  limitS: number;
+  aiName: string;
+  avatarSrc: string;
+  monthLeftS?: number | null;
+  onEnded: (reason: "user" | "time" | "agent" | "error", error?: string) => void;
+  /** Placement test (public, French, no account): its own attach step, no « Help » (null), French labels. */
+  onAttach?: (conversationId: string) => Promise<{ ok: boolean; error?: string }>;
+  onHelp?: ((lines: LiveLine[]) => Promise<{ ok: true; suggestions: HelpSuggestion[] } | { ok: false; error: string }>) | null;
+  locale?: "en" | "fr";
+};
+
+const LABELS = {
+  en: { lost: "The connection was lost. Your conversation so far is saved.", timeLeft: "Time left in this call", connecting: "Connecting…", paused: "Microphone paused", speaking: "Speaking…", yourTurn: "Your turn: speak", dismiss: "Dismiss", couldSay: "You could say…", closeHelp: "Close the suggestions", mute: "Mute", unmute: "Unmute", help: "Help", hide: "Hide text", show: "Show text", end: "End", transcript: "Live transcript", empty: "The conversation will appear here.", you: "You: ", hidden: "Text hidden: listen carefully. You'll get the full transcript in your debrief." },
+  fr: { lost: "La connexion a été perdue. Le début de votre conversation est enregistré.", timeLeft: "Temps restant", connecting: "Connexion…", paused: "Micro en pause", speaking: "Parle…", yourTurn: "À vous : parlez", dismiss: "Fermer", couldSay: "Vous pourriez dire…", closeHelp: "Fermer les suggestions", mute: "Couper", unmute: "Réactiver", help: "Aide", hide: "Masquer le texte", show: "Voir le texte", end: "Terminer", transcript: "Transcription en direct", empty: "La conversation s'affichera ici.", you: "Vous : ", hidden: "Texte masqué : écoutez bien." },
+};
 
 export default function LiveCall(props: Props) {
   return (
@@ -29,7 +46,8 @@ export default function LiveCall(props: Props) {
   );
 }
 
-function Call({ sessionId, signedUrl, limitS, aiName, avatarSrc, monthLeftS = null, onEnded }: Props) {
+function Call({ sessionId, signedUrl, limitS, aiName, avatarSrc, monthLeftS = null, onEnded, onAttach, onHelp, locale = "en" }: Props) {
+  const L = LABELS[locale];
   const [lines, setLines] = useState<LiveLine[]>([]);
   const [showText, setShowText] = useState(true);
   const [left, setLeft] = useState(limitS);
@@ -49,7 +67,7 @@ function Call({ sessionId, signedUrl, limitS, aiName, avatarSrc, monthLeftS = nu
 
   const conv = useConversation({
     onConnect: ({ conversationId }) => {
-      void attachRolePlayAction(sessionId, conversationId).then((r) => !r.ok && setNotice(r.error ?? ""));
+      void (onAttach ? onAttach(conversationId) : attachRolePlayAction(sessionId, conversationId)).then((r) => !r.ok && setNotice(r.error ?? ""));
     },
     onMessage: ({ message, role }) => {
       // Audio tags (« [friendly] ») are for the voice, not for reading.
@@ -63,7 +81,7 @@ function Call({ sessionId, signedUrl, limitS, aiName, avatarSrc, monthLeftS = nu
     onDisconnect: () => finish("agent"),
     onError: (message) => {
       console.error("[roleplay] call error", message);
-      finish("error", "The connection was lost. Your conversation so far is saved.");
+      finish("error", L.lost);
     },
   });
   const { startSession, endSession, status, isSpeaking, isMuted, setMuted, getOutputVolume, getInputVolume } = conv;
@@ -130,7 +148,7 @@ function Call({ sessionId, signedUrl, limitS, aiName, avatarSrc, monthLeftS = nu
 
   const askHelp = async () => {
     setHelpBusy(true);
-    const r = await rolePlayHelpAction(sessionId, linesRef.current);
+    const r = onHelp ? await onHelp(linesRef.current) : await rolePlayHelpAction(sessionId, linesRef.current);
     setHelpBusy(false);
     if (r.ok) setHelp(r.suggestions);
     else setNotice(r.error);
@@ -146,7 +164,7 @@ function Call({ sessionId, signedUrl, limitS, aiName, avatarSrc, monthLeftS = nu
     <div className="grid gap-4">
       <div ref={stage} className={cn("partner-stage relative grid place-items-center gap-4 overflow-clip rounded-[2rem] bg-gradient-to-b from-brand-deep via-brand-deep to-brand-dark px-4 pt-10 pb-7 text-white", !isSpeaking && "partner-idle")}>
         <span aria-hidden className="pointer-events-none absolute -top-20 left-1/2 size-80 -translate-x-1/2 rounded-full bg-[radial-gradient(circle,rgb(54_79_171/0.9),transparent_70%)]" />
-        <p className="absolute top-3 right-4 rounded-full bg-white/15 px-2.5 py-1 font-mono text-sm font-bold tabular-nums" aria-label={`Time left in this call ${fmt(left)}`}>
+        <p className="absolute top-3 right-4 rounded-full bg-white/15 px-2.5 py-1 font-mono text-sm font-bold tabular-nums" aria-label={`${L.timeLeft} ${fmt(left)}`}>
           {fmt(left)}
         </p>
         {monthLeftS !== null && (
@@ -174,15 +192,15 @@ function Call({ sessionId, signedUrl, limitS, aiName, avatarSrc, monthLeftS = nu
           <p className="flex items-center justify-center gap-2 text-sm text-white/80" aria-live="polite">
             {connecting ? (
               <>
-                <Loader2 className="size-4 animate-spin" aria-hidden /> Connecting…
+                <Loader2 className="size-4 animate-spin" aria-hidden /> {L.connecting}
               </>
             ) : isMuted ? (
-              "Microphone paused"
+              L.paused
             ) : isSpeaking ? (
-              "Speaking…"
+              L.speaking
             ) : (
               <>
-                <span className="size-2 animate-pulse rounded-full bg-coral motion-reduce:animate-none" aria-hidden /> Your turn: speak
+                <span className="size-2 animate-pulse rounded-full bg-coral motion-reduce:animate-none" aria-hidden /> {L.yourTurn}
               </>
             )}
           </p>
@@ -192,7 +210,7 @@ function Call({ sessionId, signedUrl, limitS, aiName, avatarSrc, monthLeftS = nu
       {notice && (
         <p role="alert" className="flex items-start gap-2 rounded-2xl border-2 border-coral bg-white px-3 py-2 text-sm font-semibold text-coral-dark">
           <span className="flex-1">{notice}</span>
-          <button type="button" onClick={() => setNotice("")} aria-label="Dismiss">
+          <button type="button" onClick={() => setNotice("")} aria-label={L.dismiss}>
             <X className="size-4" aria-hidden />
           </button>
         </p>
@@ -201,8 +219,8 @@ function Call({ sessionId, signedUrl, limitS, aiName, avatarSrc, monthLeftS = nu
       {help && (
         <div className="grid gap-2 rounded-2xl border-2 border-primary/30 bg-brand-soft p-3" role="status">
           <p className="flex items-center justify-between text-sm font-bold text-primary">
-            You could say…
-            <button type="button" onClick={() => setHelp(null)} aria-label="Close the suggestions" className="rounded-lg p-1 hover:bg-white">
+            {L.couldSay}
+            <button type="button" onClick={() => setHelp(null)} aria-label={L.closeHelp} className="rounded-lg p-1 hover:bg-white">
               <X className="size-4" aria-hidden />
             </button>
           </p>
@@ -221,27 +239,27 @@ function Call({ sessionId, signedUrl, limitS, aiName, avatarSrc, monthLeftS = nu
         </div>
       )}
 
-      <div className="grid grid-cols-4 gap-2">
-        <CallButton onClick={() => setMuted(!isMuted)} disabled={connecting} active={isMuted} label={isMuted ? "Unmute" : "Mute"} icon={isMuted ? MicOff : Mic} />
-        <CallButton onClick={() => void askHelp()} disabled={connecting || helpBusy} label="Help" icon={helpBusy ? Loader2 : LifeBuoy} spin={helpBusy} />
-        <CallButton onClick={() => setShowText((v) => !v)} label={showText ? "Hide text" : "Show text"} icon={showText ? CaptionsOff : Captions} />
+      <div className={cn("grid gap-2", onHelp === null ? "grid-cols-3" : "grid-cols-4")}>
+        <CallButton onClick={() => setMuted(!isMuted)} disabled={connecting} active={isMuted} label={isMuted ? L.unmute : L.mute} icon={isMuted ? MicOff : Mic} />
+        {onHelp !== null && <CallButton onClick={() => void askHelp()} disabled={connecting || helpBusy} label={L.help} icon={helpBusy ? Loader2 : LifeBuoy} spin={helpBusy} />}
+        <CallButton onClick={() => setShowText((v) => !v)} label={showText ? L.hide : L.show} icon={showText ? CaptionsOff : Captions} />
         <button type="button" onClick={hangUp} className="grid h-16 place-items-center gap-0.5 rounded-2xl bg-destructive px-2 text-xs font-bold text-white shadow-[0_4px_0_0_#991b1b] active:translate-y-1 active:shadow-none">
-          <PhoneOff className="size-5" aria-hidden /> End
+          <PhoneOff className="size-5" aria-hidden /> {L.end}
         </button>
       </div>
 
       {showText ? (
-        <ol ref={scroller} className="grid max-h-[45vh] gap-2 overflow-y-auto rounded-3xl border border-border bg-card p-3" aria-label="Live transcript" aria-live="polite">
-          {lines.length === 0 && <li className="text-center text-sm text-muted-foreground">The conversation will appear here.</li>}
+        <ol ref={scroller} className="grid max-h-[45vh] gap-2 overflow-y-auto rounded-3xl border border-border bg-card p-3" aria-label={L.transcript} aria-live="polite">
+          {lines.length === 0 && <li className="text-center text-sm text-muted-foreground">{L.empty}</li>}
           {lines.map((l, i) => (
             <li key={i} lang="en" className={cn("max-w-[88%] rounded-2xl px-3.5 py-2 text-[15px] leading-snug", l.role === "user" ? "justify-self-end rounded-tr-sm bg-brand-soft text-brand-deep" : "justify-self-start rounded-tl-sm bg-muted text-ink")}>
-              <span className="sr-only">{l.role === "user" ? "You: " : `${aiName}: `}</span>
+              <span className="sr-only">{l.role === "user" ? L.you : `${aiName}: `}</span>
               {l.text}
             </li>
           ))}
         </ol>
       ) : (
-        <p className="rounded-3xl border border-dashed border-border p-4 text-center text-sm text-muted-foreground">Text hidden: listen carefully. You&apos;ll get the full transcript in your debrief.</p>
+        <p className="rounded-3xl border border-dashed border-border p-4 text-center text-sm text-muted-foreground">{L.hidden}</p>
       )}
     </div>
   );

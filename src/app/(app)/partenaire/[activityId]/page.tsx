@@ -22,7 +22,7 @@ async function Scenario({ params }: { params: Promise<{ activityId: string }> })
   if (!Types.ObjectId.isValid(activityId)) notFound();
   const a = await Activity.findById(activityId).lean<ActivityDoc>();
   // Conversations made for a Story Mode season (tag « story ») are played in the season only.
-  if (!a || a.type !== "role_play" || ((a.status !== "ready" || (a.tags ?? []).includes("story")) && !me.isStaff) || !(await canUsePartner(me))) notFound();
+  if (!a || a.type !== "role_play" || ((a.status !== "ready" || (a.tags ?? []).some((t) => t === "story" || t === "placement")) && !me.isStaff) || !(await canUsePartner(me))) notFound();
   const c = a.content as RolePlayContent;
   const briefAudioUrl = c.briefAudioMediaId ? await mediaUrlFor({ id: me.id, isAdmin: me.isAdmin }, c.briefAudioMediaId).catch(() => null) : null;
   const images = (await Promise.all((c.images ?? []).map(async (im) => ({ url: await mediaUrlFor({ id: me.id, isAdmin: me.isAdmin }, im.mediaId).catch(() => null), caption: im.caption })))).filter((x): x is { url: string; caption: string } => !!x.url);

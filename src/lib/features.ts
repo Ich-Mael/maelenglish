@@ -49,6 +49,11 @@ export const FEATURES = [
     label: "Free diagnostic (public site)",
     description: "The public /diagnostic questionnaire and its links on the home page, the footer and the Coaching page.",
   },
+  {
+    key: "placement",
+    label: "Placement test (public site)",
+    description: "The public /test-de-niveau test (written part, then the read-aloud check and a 3-minute call with Team Ish) and its links on the site.",
+  },
 ] as const satisfies readonly { key: string; label: string; description: string; needs?: string }[];
 
 export type FeatureKey = (typeof FEATURES)[number]["key"];
@@ -121,6 +126,7 @@ const PATH_FEATURE: [string, FeatureKey][] = [
   ["/boutique", "shop"],
   ["/paiement", "shop"],
   ["/diagnostic", "diagnostic"],
+  ["/test-de-niveau", "placement"],
 ];
 
 /** The feature a link leads to (null = always open: courses, challenges, progress, account…). */

@@ -193,6 +193,13 @@ export function startDigestScheduler() {
       const { settleStaleSessions } = await import("@/lib/conversation/service");
       const st = await settleStaleSessions().catch((e) => (console.error("[roleplay] settle stale", e), { settled: 0 }));
       if (st.settled) console.info(`[roleplay] settled ${st.settled} call(s)`);
+      // Placement test: calls left open, results never shown (closed during the speaking part) → result + email.
+      const { settlePlacement } = await import("@/lib/placement/service");
+      const pl = await settlePlacement().catch((e) => (console.error("[placement] settle", e), { calls: 0, finalized: [] as string[] }));
+      if (pl.finalized.length) {
+        const { emailPlacementReportById } = await import("@/lib/placement/admin");
+        for (const id of pl.finalized) await emailPlacementReportById(id).catch((e) => console.error("[placement] report email", e));
+      }
     } catch (e) {
       console.error("[digest]", e);
     }

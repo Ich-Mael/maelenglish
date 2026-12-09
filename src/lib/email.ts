@@ -388,6 +388,88 @@ export function diagnosticReportEmail(p: DiagnosticReportEmail): Omit<Mail, "to"
   };
 }
 
+/** The placement test result, sent to the person who took it (French). */
+export type PlacementReportEmail = {
+  firstName: string;
+  level: string;
+  levelLabel: string;
+  description: string;
+  score: number;
+  sections: { label: string; level: string }[];
+  speaking: string | null;
+  priorities: string[];
+  programme: string;
+  url: string;
+};
+
+export function sendPlacementReportEmail(to: string, p: PlacementReportEmail) {
+  return send({ to, ...placementReportEmail(p) });
+}
+
+/** Subject, HTML and text of the placement test result email (separate for tests). */
+export function placementReportEmail(p: PlacementReportEmail): Omit<Mail, "to"> {
+  const navy = "#141f4d";
+  const coral = "#ff5757";
+  const box = (title: string, body: string, color = "#eef1fb") => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 16px;background:${color};border-radius:10px"><tr><td style="padding:14px 16px;font-size:15px;color:${navy}"><strong>${title}</strong><br>${body}</td></tr></table>`;
+  const rows = [...p.sections.map((s) => `${esc(s.label)} : <strong>${esc(s.level)}</strong>`), ...(p.speaking ? [`Expression orale (conversation avec Team Ish) : <strong>${esc(p.speaking)}</strong>`] : [])];
+  const extra = [
+    `<p style="margin:0 0 6px;font-size:13px;font-weight:bold;letter-spacing:.04em;text-transform:uppercase;color:${coral}">Votre niveau</p>`,
+    `<p style="margin:0 0 4px;font-size:26px;font-weight:bold;color:${navy}">${esc(p.level)} — ${esc(p.levelLabel)}</p>`,
+    `<p style="margin:0 0 16px;font-size:15px">${esc(p.description)} (score : ${p.score}/100)</p>`,
+    box("Détail par compétence", rows.join("<br>")),
+    box("Vos priorités", p.priorities.map((x, i) => `${i + 1}. ${esc(x)}`).join("<br>"), "#fff1f1"),
+    box("Programme recommandé", esc(p.programme)),
+  ].join("");
+  return {
+    subject: `${p.firstName}, votre niveau d'anglais : ${p.level}`,
+    html: layout({
+      firstName: p.firstName,
+      intro: "Merci d’avoir passé le test de niveau MaelEnglish. Voici votre résultat :",
+      extra,
+      button: "Voir mon résultat complet",
+      url: p.url,
+      outro: `Résultat indicatif : il ne remplace pas une certification officielle (TOEIC, IELTS).<br>Une question ? Écrivez-nous sur WhatsApp au ${esc(PHONE_DISPLAY)}.<br><br>À bientôt,<br>Coach Ish et l’équipe MaelEnglish`,
+    }),
+    text: [
+      `Bonjour ${p.firstName},`,
+      "",
+      "Merci d'avoir passé le test de niveau MaelEnglish. Voici votre résultat :",
+      `${p.level} — ${p.levelLabel} (score : ${p.score}/100)`,
+      p.description,
+      "",
+      ...p.sections.map((s) => `${s.label} : ${s.level}`),
+      ...(p.speaking ? [`Expression orale (conversation avec Team Ish) : ${p.speaking}`] : []),
+      "",
+      "Vos priorités :",
+      ...p.priorities.map((x, i) => `${i + 1}. ${x}`),
+      "",
+      `Programme recommandé : ${p.programme}`,
+      "",
+      `Voir mon résultat complet : ${p.url}`,
+      "",
+      "Résultat indicatif : il ne remplace pas une certification officielle (TOEIC, IELTS).",
+      `Une question ? WhatsApp : ${PHONE_DISPLAY}`,
+      "Coach Ish et l'équipe MaelEnglish",
+    ].join("\n"),
+  };
+}
+
+/** The coach reviewed the placement test's speaking part (French). */
+export function sendPlacementReviewEmail(to: string, p: { firstName: string; url: string; programmeChanged: boolean }) {
+  return send({
+    to,
+    subject: `${p.firstName}, votre coach a écouté votre oral`,
+    html: layout({
+      firstName: p.firstName,
+      intro: `Votre coach a écouté votre conversation du test de niveau et a ajouté son analyse à votre résultat${p.programmeChanged ? ", avec un programme ajusté pour vous" : ""}.`,
+      button: "Voir mon résultat",
+      url: p.url,
+      outro: `Une question ? Écrivez-nous sur WhatsApp au ${esc(PHONE_DISPLAY)}.<br><br>À bientôt,<br>Coach Ish et l’équipe MaelEnglish`,
+    }),
+    text: `Bonjour ${p.firstName},\n\nVotre coach a écouté votre conversation du test de niveau et a ajouté son analyse à votre résultat.\n\n${p.url}\n\nCoach Ish et l'équipe MaelEnglish`,
+  });
+}
+
 /** MaelEnglish Coaching notifications (French for learners, English for coaches — like the rest). */
 export function sendCoachingEmail(to: string, p: { firstName: string; subject: string; intro: string; button: string; url: string; outro?: string; lang?: "fr" | "en"; /** HTML block under the intro, and its plain-text version. */ extra?: string; extraText?: string }) {
   return send({

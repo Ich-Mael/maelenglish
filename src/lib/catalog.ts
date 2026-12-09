@@ -6,8 +6,9 @@
  * `status`: 'open' → « S'inscrire » (WhatsApp message naming the programme),
  *           'soon' → « Bientôt » badge + « Être prévenu(e) ».
  * Durations: Essentials 8 weeks per level, job programmes 12 weeks; every
- * job programme = 50 h of learning content; MaelEnglish Essentials = 80 h in total
- * (2 levels of 8 weeks, 40 h each).
+ * job programme = 50 h of learning content; MaelEnglish Essentials = 120 h in total
+ * (3 levels of 8 weeks, 40 h each: Beginner, Intermediate, Advanced — owner decision 2026-12-08,
+ * the levels the placement test recommends).
  * `photo` = base name of /images/photos/<photo>-{720,1280}.webp (+ -1280.jpg);
  * `photoPos` = optional CSS object-position.
  * `icon` / `FORMAT[].icon` = lucide-react icon names (mapped in the UI).
@@ -35,7 +36,8 @@ export type FormatItem = { icon: FormatIcon; label: string; text: string };
 export type Phrase = { en: string; fr: string };
 
 export type EssentialsDetails = {
-  levels: { badge: string; title: string; text: string; tags: string[] }[];
+  /** `cefr` = the level's goal, e.g. « A1 → A2 » (same as the placement test's recommendation). */
+  levels: { badge: string; title: string; cefr: string; text: string; tags: string[] }[];
   structure: string[];
   pricing: string[];
   formatNote: string;
@@ -79,16 +81,16 @@ export const PROGRAMS: readonly Program[] = [
   {
     slug: "essentials",
     name: "MaelEnglish Essentials",
-    tagline: "L'anglais général en 8 semaines",
+    tagline: "L'anglais général, du premier mot à l'aisance",
     icon: "MessagesSquare",
     duration: "8 semaines par niveau",
-    hours: "80 h de contenu au total",
+    hours: "120 h de contenu au total",
     photo: "meeting",
     status: "open",
     featured: true,
-    level: "Débutant ou intermédiaire (test de niveau)",
-    audience: "Toute personne qui veut poser des bases solides ou gagner en fluidité : étudiants, professionnels, entrepreneurs. C'est aussi le point de départ idéal avant un programme spécialisé.",
-    summary: "Les fondamentaux de l'anglais pour parler avec aisance au quotidien : se présenter, échanger, comprendre et se faire comprendre.",
+    level: "Beginner, Intermediate ou Advanced (test de niveau gratuit)",
+    audience: "Toute personne qui veut poser des bases solides, gagner en fluidité ou s'exprimer avec aisance dans des situations exigeantes : étudiants, professionnels, entrepreneurs. Le test de niveau gratuit vous place dans le bon niveau dès le départ.",
+    summary: "Trois niveaux pour passer des bases à l'aisance : se présenter, échanger, comprendre et se faire comprendre, puis défendre ses idées en réunion.",
     objectives: [
       "Construire des phrases correctes et naturelles",
       "Tenir une conversation sur des sujets du quotidien",
@@ -104,10 +106,11 @@ export const PROGRAMS: readonly Program[] = [
     ],
     details: {
       levels: [
-        { badge: "Niveau 1", title: "Débutant", text: "Posez des bases solides : vous présenter, construire des phrases correctes et tenir des conversations simples de la vie quotidienne avec confiance.", tags: ["8 semaines", "40 h de contenu", "100 % pratique", "Fondamentaux"] },
-        { badge: "Niveau 2", title: "Intermédiaire", text: "Gagnez en fluidité : enrichissez votre vocabulaire, améliorez votre prononciation et exprimez des idées plus complexes dans des contextes variés.", tags: ["8 semaines", "40 h de contenu", "Conversation", "Autonomie"] },
+        { badge: "Niveau 1", title: "Essentials Beginner", cefr: "A1 → A2", text: "Posez des bases solides : vous présenter, construire des phrases correctes et tenir des conversations simples de la vie quotidienne et du travail avec confiance.", tags: ["8 semaines", "40 h de contenu", "100 % pratique", "Fondamentaux"] },
+        { badge: "Niveau 2", title: "Essentials Intermediate", cefr: "B1 → B1+", text: "Gagnez en fluidité : enrichissez votre vocabulaire, améliorez votre prononciation et exprimez des idées plus complexes dans des contextes variés.", tags: ["8 semaines", "40 h de contenu", "Conversation", "Autonomie"] },
+        { badge: "Niveau 3", title: "Essentials Advanced", cefr: "B2 → C1", text: "Exprimez-vous avec aisance et précision : défendre vos idées en réunion, négocier, présenter, et comprendre l'implicite, avec un vocabulaire riche et un registre adapté.", tags: ["8 semaines", "40 h de contenu", "Réunions & négociation", "Aisance"] },
       ],
-      structure: ["2 niveaux : Débutant et Intermédiaire", "Durée : 8 semaines par niveau", "Contenu : 80 h d’apprentissage au total (40 h par niveau)", "Test de niveau obligatoire au début"],
+      structure: ["3 niveaux : Beginner, Intermediate et Advanced", "Durée : 8 semaines par niveau", "Contenu : 120 h d’apprentissage au total (40 h par niveau)", "Test de niveau gratuit en ligne au début : il vous place dans le bon niveau"],
       pricing: ["Frais de formation : 30 000 FCFA", "Possibilité de payer en 2 tranches", "Inscription : 5 000 FCFA (déductibles)"],
       formatNote: "100 % en ligne, sur notre plateforme e-learning : depuis votre ordinateur ou votre téléphone, où que vous soyez.",
       calendarYear: 2027,

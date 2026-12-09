@@ -1,7 +1,7 @@
 import { Types } from "mongoose";
 import { DictionaryEntry, ProfessionWords, User, VocabWord, type VocabWordDoc } from "@/models";
 import { aiServices, type DailyWord, type SentenceCheck } from "@/lib/ai";
-import { recordUsage } from "@/lib/ai/metering";
+import { recordUsage, recordVisitorUsage } from "@/lib/ai/metering";
 import { hitRateLimit } from "@/lib/auth/service";
 import { dayKey } from "@/lib/gamification/rules";
 import { typedMatches } from "@/lib/vocabulary-match";
@@ -74,7 +74,8 @@ async function ensureDays(userId: string, profession: string, days: string[], no
   const avoid = past.flatMap((d) => d.items.map((i) => i.word ?? "")).filter(Boolean);
   try {
     const r = await aiServices().feedback.dailyVocabulary({ profession, count: DAILY_COUNT * missing.length, avoid });
-    await recordUsage(userId, { kind: "llm", feature: "daily_vocabulary", provider: r.usage.provider, tokens: r.usage.inputTokens + r.usage.outputTokens, costMicros: r.usage.costMicros }, now).catch(() => {});
+    const usage = { kind: "llm" as const, feature: "daily_vocabulary", provider: r.usage.provider, tokens: r.usage.inputTokens + r.usage.outputTokens, costMicros: r.usage.costMicros };
+    await (userId ? recordUsage(userId, usage, now) : recordVisitorUsage(usage, now)).catch(() => {});
     const seen = new Set(avoid);
     const items = r.words
       .map((w) => ({
@@ -98,6 +99,12 @@ async function ensureDays(userId: string, profession: string, days: string[], no
 }
 
 const savedSet = async (userId: string, words: string[]) => new Set((await VocabWord.find({ userId, word: { $in: words } }).select("word").lean()).map((w) => w.word));
+
+/** Today's words for a profession, for a visitor without an account (placement test report). */
+export async function professionWordsToday(profession: string, now = new Date()): Promise<Item[]> {
+  const day = dayKey(now);
+  return (await ensureDays("", profession, [day], now)).get(day) ?? [];
+}
 
 /** Today's words for this profession (made once, shared), each marked if already in the notebook. */
 export async function dailyWords(userId: string, profession: string, now = new Date()): Promise<(Item & { saved: boolean })[]> {
