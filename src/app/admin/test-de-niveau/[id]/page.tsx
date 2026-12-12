@@ -17,6 +17,9 @@ import { displayPhone } from "@/lib/phone";
 import { Card, PageHeader, fmtDate } from "@/components/admin/ui";
 import { StatusSelect } from "@/components/admin/placement/status-select";
 import { ReviewForm } from "@/components/admin/placement/review-form";
+import { RoadmapForm } from "@/components/admin/placement/roadmap-form";
+import type { RoadmapPlan } from "@/lib/placement/roadmap-types";
+import { formatCode } from "@/lib/placement/premium";
 import { PageSkeleton } from "@/components/learn/ui";
 import { cn } from "cn";
 
@@ -92,7 +95,17 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
       <PageHeader
         back={{ href: "/admin/test-de-niveau", label: "Placement tests" }}
         title={`${l.firstName} ${l.lastName}`}
-        subtitle={[l.field, l.email, l.phone ? displayPhone(l.phone) : "", `finished ${fmtDate(d.writtenAt)}`, d.isRetake ? "retake" : "", d.utmSource ? `via ${d.utmSource}` : ""].filter(Boolean).join(" · ")}
+        subtitle={[
+          d.tier === "premium" ? `Premium (${d.premium?.status !== "unlocked" ? "not paid" : d.premium.via === "payment" ? `paid ${d.premium.priceFcfa} FCFA` : d.premium.via === "code" ? `code ${formatCode(d.premium.code ?? "")}` : "staff test"})` : "Free",
+          l.field,
+          l.email,
+          l.phone ? displayPhone(l.phone) : "",
+          `finished ${fmtDate(d.writtenAt)}`,
+          d.isRetake ? "retake" : "",
+          d.utmSource ? `via ${d.utmSource}` : "",
+        ]
+          .filter(Boolean)
+          .join(" · ")}
         actions={<StatusSelect id={String(d._id)} status={d.status ?? "new"} />}
       />
 
@@ -164,6 +177,22 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
               })}
             </div>
           </div>
+        </Card>
+      )}
+
+      {d.tier === "premium" && d.premium?.status === "unlocked" && (
+        <Card title="3-month roadmap" description="Premium: drafted by the AI from the results and the call. Edit it, then publish: the person sees it on their result and gets an email.">
+          {d.roadmap?.plan ? (
+            <RoadmapForm
+              id={String(d._id)}
+              plan={d.roadmap.plan as RoadmapPlan}
+              source={d.roadmap.source ?? "ai"}
+              publishedAt={d.roadmap.publishedAt ? new Date(d.roadmap.publishedAt).toISOString() : null}
+              editedAt={d.roadmap.editedAt ? new Date(d.roadmap.editedAt).toISOString() : null}
+            />
+          ) : (
+            <p className="text-sm text-muted-foreground">{d.completedAt ? "The draft is being prepared (a few minutes): reload the page." : "Drafted once the person has seen their result."}</p>
+          )}
         </Card>
       )}
 

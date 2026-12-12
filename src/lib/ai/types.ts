@@ -149,6 +149,24 @@ export type GapPracticeText = { title: string; lines: { en: string; fr: string }
 /** Diagnostic report input: never the learner's email or phone (spec §12). */
 export type DiagnosticReportInput = { firstName: string; answersText: string; primary: { id: string; name: string; need: string }; secondary: { id: string; name: string }[]; scores: Record<string, number> };
 
+/** Premium placement test: what the roadmap is built from (never the email or phone). French texts. */
+export type PlacementRoadmapInput = {
+  firstName: string;
+  field: string;
+  level: string;
+  sections: { label: string; level: string }[];
+  speaking: string | null;
+  pronunciation: string | null;
+  priorities: { title: string; why: string }[];
+  strengths: string[];
+  /** The Team Ish call: the debrief's summary and a few corrected sentences (empty when not done). */
+  callSummary: string;
+  callCorrections: string[];
+  /** How the person rated their own speaking (« sous-estime », « surestime » or ""). */
+  selfView: string;
+  programme: { name: string; goal: string };
+};
+
 export interface FeedbackService {
   readonly name: string;
   gradeDrill(input: DrillGradeInput): Promise<DrillGrade>;
@@ -158,6 +176,8 @@ export interface FeedbackService {
   rolePlayHelp(input: { brief: RolePlayBrief; transcript: ConversationTurn[]; persona: Persona }): Promise<{ suggestions: HelpSuggestion[]; usage: LlmUsage }>;
   /** Learning-path diagnostic report (JSON validated by the caller against DiagnosticReportSchema). */
   diagnosticReport(input: DiagnosticReportInput): Promise<{ report: unknown; usage: LlmUsage }>;
+  /** Premium placement test: the 3-month roadmap (JSON checked by the caller with cleanRoadmap). */
+  placementRoadmap(input: PlacementRoadmapInput): Promise<{ plan: unknown; usage: LlmUsage }>;
   dailyVocabulary(input: { profession: string; count: number; avoid: string[] }): Promise<{ words: DailyWord[]; usage: LlmUsage }>;
   checkSentence(input: { word: string; translation: string; sentence: string }): Promise<{ result: SentenceCheck; usage: LlmUsage }>;
   goalVocabulary(input: { title: string; goal: string; steps: string[]; count: number; avoid: string[] }): Promise<{ items: GoalExpression[]; usage: LlmUsage }>;

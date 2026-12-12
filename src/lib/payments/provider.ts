@@ -20,6 +20,8 @@ export type InitInput = {
   notifyUrl: string;
   returnUrl: string;
   customer: { id: string; name: string; surname: string; email: string; phone: string };
+  /** Simulated checkout only: the local page to open (default `/paiement/simulation/<tx>`, signed-in learners). */
+  simulationPath?: string;
 };
 export type CheckResult = { status: "paid" | "failed" | "pending"; amount: number | null; currency: string; method: string; providerRef: string; message: string };
 
@@ -95,7 +97,7 @@ export class SimulatedProvider implements PaymentProvider {
   readonly name = "simulation";
   constructor(private lookup: (transactionId: string) => Promise<{ simStatus: string; amount: number } | null>) {}
   async init(p: InitInput) {
-    return { paymentUrl: `/paiement/simulation/${p.transactionId}`, token: `sim_${p.transactionId}` };
+    return { paymentUrl: p.simulationPath ?? `/paiement/simulation/${p.transactionId}`, token: `sim_${p.transactionId}` };
   }
   async check(transactionId: string): Promise<CheckResult> {
     const p = await this.lookup(transactionId);

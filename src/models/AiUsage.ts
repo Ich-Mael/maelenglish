@@ -93,6 +93,8 @@ const appSettingsSchema = new Schema(
       voices: { type: Schema.Types.Mixed, default: {} },
       /** Link for « Réserver un appel conseil » (empty = WhatsApp). */
       bookingUrl: { type: String, default: "" },
+      /** Price of the Premium placement test (FCFA; 0 = no online payment, access codes only). */
+      premiumPriceFcfa: { type: Number, default: 5000 },
     },
     /** Coach Ish persona (spec AIC-07): the coach's voice in role-play help and debriefs. */
     persona: {

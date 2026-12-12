@@ -7,7 +7,9 @@ import { connectDB } from "@/lib/db";
 import { PlacementAdminError, generateAudio, placementSettings, removeAudio, savePlacementSettings, applyUploadedAudio } from "@/lib/placement/audio";
 import { PlacementReviewError, reviewSpeaking } from "@/lib/placement/admin";
 import { setAttemptStatus } from "@/lib/placement/report";
-import { createPlacementRolePlay } from "@/lib/placement/service";
+import { PlacementError, createPlacementRolePlay } from "@/lib/placement/service";
+import { createCodes, savePremiumPrice, setCodeActive } from "@/lib/placement/premium";
+import { RoadmapError, draftRoadmap, saveRoadmap } from "@/lib/placement/roadmap";
 import { audioKeys } from "@/lib/placement/bank";
 
 /* Admin → Placement tests (English). Every action re-checks the role. */
@@ -29,10 +31,43 @@ async function run(need: "view" | "manage", fn: (me: { id: string }) => Promise<
     refresh();
     return { ok: true };
   } catch (e) {
-    if (e instanceof PlacementAdminError || e instanceof PlacementReviewError) return { ok: false, error: e.message };
+    if (e instanceof PlacementAdminError || e instanceof PlacementReviewError || e instanceof PlacementError || e instanceof RoadmapError) return { ok: false, error: e.message };
     console.error("[placement admin]", e);
     return { ok: false, error: "Something went wrong: try again." };
   }
+}
+
+/** Premium test price (admins). */
+export async function savePremiumPriceAction(price: string) {
+  return run("manage", () => savePremiumPrice(price));
+}
+
+/** Access codes for the Premium test (admins): returns the new codes to copy. */
+export async function createCodesAction(input: { count: number; label: string; maxUses: number; expiresAt: string }): Promise<{ ok: true; codes: string[] } | { ok: false; error: string }> {
+  try {
+    const me = await staff("manage");
+    const codes = await createCodes(me.id, input);
+    refresh();
+    return { ok: true, codes };
+  } catch (e) {
+    if (e instanceof PlacementError) return { ok: false, error: e.message };
+    console.error("[placement admin]", e);
+    return { ok: false, error: "Something went wrong: try again." };
+  }
+}
+
+export async function setCodeActiveAction(id: string, active: boolean) {
+  return run("manage", () => setCodeActive(id, active));
+}
+
+/** The 3-month roadmap of a Premium test: save (or publish = shown + emailed). Coaches and admins (who see the tests). */
+export async function saveRoadmapAction(id: string, plan: unknown, publish: boolean) {
+  return run("view", (me) => saveRoadmap(id, me.id, plan, publish));
+}
+
+/** A fresh AI draft (only before publishing). */
+export async function redraftRoadmapAction(id: string) {
+  return run("view", () => draftRoadmap(id, { force: true }));
 }
 
 export async function setPlacementStatusAction(id: string, status: string) {

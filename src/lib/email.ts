@@ -400,6 +400,8 @@ export type PlacementReportEmail = {
   priorities: string[];
   programme: string;
   url: string;
+  /** Premium: the detailed feedback is on the page, and the 3-month roadmap follows once a coach has read it. */
+  premium?: boolean;
 };
 
 export function sendPlacementReportEmail(to: string, p: PlacementReportEmail) {
@@ -417,8 +419,9 @@ export function placementReportEmail(p: PlacementReportEmail): Omit<Mail, "to"> 
     `<p style="margin:0 0 4px;font-size:26px;font-weight:bold;color:${navy}">${esc(p.level)} — ${esc(p.levelLabel)}</p>`,
     `<p style="margin:0 0 16px;font-size:15px">${esc(p.description)} (score : ${p.score}/100)</p>`,
     box("Détail par compétence", rows.join("<br>")),
-    box("Vos priorités", p.priorities.map((x, i) => `${i + 1}. ${esc(x)}`).join("<br>"), "#fff1f1"),
+    ...(p.priorities.length ? [box("Vos priorités", p.priorities.map((x, i) => `${i + 1}. ${esc(x)}`).join("<br>"), "#fff1f1")] : []),
     box("Programme recommandé", esc(p.programme)),
+    ...(p.premium ? [box("Votre feuille de route sur 3 mois", "Votre coach la prépare à partir de vos résultats et de votre conversation : vous la recevrez par email.", "#fff1f1")] : []),
   ].join("");
   return {
     subject: `${p.firstName}, votre niveau d'anglais : ${p.level}`,
@@ -440,10 +443,9 @@ export function placementReportEmail(p: PlacementReportEmail): Omit<Mail, "to"> 
       ...p.sections.map((s) => `${s.label} : ${s.level}`),
       ...(p.speaking ? [`Expression orale (conversation avec Team Ish) : ${p.speaking}`] : []),
       "",
-      "Vos priorités :",
-      ...p.priorities.map((x, i) => `${i + 1}. ${x}`),
-      "",
+      ...(p.priorities.length ? ["Vos priorités :", ...p.priorities.map((x, i) => `${i + 1}. ${x}`), ""] : []),
       `Programme recommandé : ${p.programme}`,
+      ...(p.premium ? ["", "Votre feuille de route sur 3 mois : votre coach la prépare, vous la recevrez par email."] : []),
       "",
       `Voir mon résultat complet : ${p.url}`,
       "",
@@ -467,6 +469,25 @@ export function sendPlacementReviewEmail(to: string, p: { firstName: string; url
       outro: `Une question ? Écrivez-nous sur WhatsApp au ${esc(PHONE_DISPLAY)}.<br><br>À bientôt,<br>Coach Ish et l’équipe MaelEnglish`,
     }),
     text: `Bonjour ${p.firstName},\n\nVotre coach a écouté votre conversation du test de niveau et a ajouté son analyse à votre résultat.\n\n${p.url}\n\nCoach Ish et l'équipe MaelEnglish`,
+  });
+}
+
+/** The Premium placement test's 3-month roadmap, published by a coach (French). */
+export function sendPlacementRoadmapEmail(to: string, p: { firstName: string; url: string; firstMonth: string; update: boolean }) {
+  const intro = p.update
+    ? "Votre coach a mis à jour votre feuille de route sur 3 mois."
+    : `Votre feuille de route personnelle sur 3 mois est prête : semaine après semaine, ce qu'il faut travailler pour progresser à partir de vos résultats au test de niveau.${p.firstMonth ? `<br><br>Premier mois : <strong>${esc(p.firstMonth)}</strong>.` : ""}`;
+  return send({
+    to,
+    subject: p.update ? `${p.firstName}, votre feuille de route a été mise à jour` : `${p.firstName}, votre feuille de route sur 3 mois est prête`,
+    html: layout({
+      firstName: p.firstName,
+      intro,
+      button: "Voir ma feuille de route",
+      url: p.url,
+      outro: `Une question ? Écrivez-nous sur WhatsApp au ${esc(PHONE_DISPLAY)}.<br><br>À bientôt,<br>Coach Ish et l’équipe MaelEnglish`,
+    }),
+    text: `Bonjour ${p.firstName},\n\n${intro.replace(/<br>/g, "\n").replace(/<[^>]+>/g, "")}\n\n${p.url}\n\nCoach Ish et l'équipe MaelEnglish`,
   });
 }
 

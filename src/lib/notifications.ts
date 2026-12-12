@@ -200,6 +200,9 @@ export function startDigestScheduler() {
         const { emailPlacementReportById } = await import("@/lib/placement/admin");
         for (const id of pl.finalized) await emailPlacementReportById(id).catch((e) => console.error("[placement] report email", e));
       }
+      // Premium placement tests: roadmap drafts that didn't happen after the result (AI down, restart).
+      const { draftMissingRoadmaps } = await import("@/lib/placement/roadmap");
+      await draftMissingRoadmaps().catch((e) => console.error("[placement] roadmaps", e));
     } catch (e) {
       console.error("[digest]", e);
     }

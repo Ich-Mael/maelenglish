@@ -8,6 +8,7 @@ import { contentProblem } from "@/lib/lab/content";
 import { BANK_VERSION, CEFR, CLIPS, GRAMMAR, PRON, VOCABULARY, activePron, audioKeys, missingAudio, publicBank, shuffledOptions, unitSeconds, type Mcq } from "@/lib/placement/bank";
 import { callDifficulty, computeResult, overallLevel, programmeFor, sectionLevel, speakingLevel, type Answers } from "@/lib/placement/scoring";
 import { attemptState, callAvailability, createPlacementRolePlay, finishCall, saveAnswer, saveReadAloud, saveSelfAssessment, startAttempt, startCall, startUnit, submitLead, submitUnit, GRACE_MS } from "@/lib/placement/service";
+import { staffUnlock, startPremium } from "@/lib/placement/premium";
 import { buildReport } from "@/lib/placement/report";
 
 // ── Helpers ────────────────────────────────────────────────────────────────
@@ -164,6 +165,12 @@ async function finishWritten(token: string, t0: Date) {
   }
 }
 const lead = { firstName: "Awa", lastName: "Traoré", field: "comptable", email: "awa@example.com", consentAnalysis: true };
+/** A Premium attempt opened by staff (the speaking part is Premium only). */
+async function premium() {
+  const { token } = await startPremium(lead);
+  await staffUnlock(token);
+  return { token };
+}
 
 describe("attempts", () => {
   it("runs the units in order with server deadlines that survive a reload", async () => {
@@ -211,11 +218,15 @@ describe("attempts", () => {
     expect((await PlacementAttempt.find().sort({ createdAt: 1 }).lean()).map((x) => x.isRetake)).toEqual([false, true]);
   });
 
-  it("re-scores the read-aloud check on the server", async () => {
+  it("re-scores the read-aloud check on the server (Premium only)", async () => {
     const t0 = new Date();
-    const { token } = await startAttempt();
+    const free = await startAttempt();
+    await finishWritten(free.token, t0);
+    await submitLead(free.token, lead, {}, t0);
+    await expect(saveReadAloud(free.token, ["Thank you for your email.", "a", "b"])).rejects.toThrow(/Premium/);
+    const { token } = await premium();
     await finishWritten(token, t0);
-    await submitLead(token, lead, {}, t0);
+    await submitLead(token, {}, {}, t0);
     await expect(saveReadAloud(token, ["Thank you for your email."])).rejects.toThrow(/trois/);
     const r = await saveReadAloud(token, ["Thank you for your email.", "I think we can hold the meeting on Thursday the third of April.", "Last month we work hard", "", ""]);
     expect(r.sentences[0].percent).toBe(100);
@@ -237,11 +248,11 @@ describe("the Team Ish call", () => {
   it("runs at the written level's difficulty, meters the visitor's call and adds a speaking level", async () => {
     await readyScenario();
     const t0 = new Date();
-    const { token } = await startAttempt();
+    const { token } = await premium();
     await finishWritten(token, t0);
-    await submitLead(token, lead, {}, t0);
+    await submitLead(token, {}, {}, t0);
     expect((await callAvailability(token)).available).toBe(true);
-    const s = await startCall(token, { ip: "1.2.3.4" });
+    const s = await startCall(token);
     expect(s.limitS).toBeLessThanOrEqual(180);
     const d = await PlacementAttempt.findOne().lean();
     expect(d!.call!.difficulty).toBe(1); // Pré-A1 written result
@@ -263,24 +274,25 @@ describe("the Team Ish call", () => {
     const usage = await AiUsage.find({ kind: "conversation" }).lean();
     expect(usage).toHaveLength(1);
     expect(usage[0].userId).toBeNull();
-    // One call per attempt (and per email for 30 days).
+    // One call per attempt; a free attempt never gets one.
     expect((await callAvailability(token)).available).toBe(false);
     const other = await startAttempt();
     await finishWritten(other.token, t0);
     await submitLead(other.token, lead, {}, t0);
-    expect((await callAvailability(other.token)).reason).toMatch(/30 derniers jours/);
+    expect((await callAvailability(other.token)).reason).toMatch(/Premium/);
     // The report shows the speaking part.
     const v = await buildReport(after!, { partnerName: "Anisha" });
+    expect(v!.tier).toBe("premium");
     expect(v!.speaking.state).toBe("auto");
     expect(v!.programme.name).toBe("MaelEnglish Essentials Beginner");
   });
 
   it("is unavailable without a ready scenario", async () => {
     const t0 = new Date();
-    const { token } = await startAttempt();
+    const { token } = await premium();
     await finishWritten(token, t0);
-    await submitLead(token, lead, {}, t0);
+    await submitLead(token, {}, {}, t0);
     expect((await callAvailability(token)).available).toBe(false);
-    await expect(startCall(token, { ip: "1.1.1.1" })).rejects.toThrow(/pas encore disponible/);
+    await expect(startCall(token)).rejects.toThrow(/pas encore disponible/);
   });
 });

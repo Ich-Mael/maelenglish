@@ -52,6 +52,7 @@ async function sendReport(d: PlacementAttemptDoc, url: string, now: Date) {
     priorities: v.priorities.map((p) => p.title),
     programme: v.programme.name,
     url,
+    premium: v.tier === "premium",
   });
   if (res.simulated) return false;
   await PlacementAttempt.updateOne({ _id: d._id }, { $set: { reportEmailedAt: now } });

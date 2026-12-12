@@ -3,7 +3,6 @@ import { Types } from "mongoose";
 import { Activity, Diagnostic, PlacementAttempt, type ActivityDoc, type PlacementAttemptDoc } from "@/models";
 import { aiServices, conversationEngine, type ConversationEngine, type ConversationTurn, type Debrief } from "@/lib/ai";
 import { recordVisitorUsage } from "@/lib/ai/metering";
-import { hitRateLimit } from "@/lib/auth/service";
 import { agentFor, briefOf, cleanDebrief, debriefScore, loadPersona } from "@/lib/conversation/service";
 import { alertIfNeeded, budgetState } from "@/lib/conversation/budget";
 import { contentProblem, cleanContent } from "@/lib/lab/content";
@@ -18,8 +17,10 @@ import { audioInfo, placementSettings } from "./audio";
  * Placement test attempts (PLACEMENT_TEST_SPEC.md §3, §4, §10). Framework-free (tests/placement.test.ts).
  * The server is the clock: each unit (grammar, vocabulary, L1…L5, pron) gets `deadlineAt` when it
  * starts; answers later than deadline + 10 s are ignored (kept apart). After the written part and
- * the email: the optional read-aloud check and the 3-minute call with Team Ish (an ElevenLabs agent
- * of the Lab role-play chosen in Admin → Placement test, at the difficulty of the written level).
+ * the email — Premium attempts only (owner decision 2026-12-12; the free test gives the level and
+ * score) — the read-aloud check and the 3-minute call with Team Ish (an ElevenLabs agent of the Lab
+ * role-play chosen in Admin → Placement test, at the difficulty of the written level). Premium
+ * attempts take the lead first and open once paid or unlocked (src/lib/placement/premium.ts).
  */
 
 export class PlacementError extends Error {
@@ -31,7 +32,7 @@ export class PlacementError extends Error {
 export const GRACE_MS = 10_000;
 /** The call with Team Ish: at most 3 minutes. */
 export const CALL_MAX_S = 180;
-/** One call per email every 30 days; the same applies to « retake » marking. */
+/** A test within 30 days with the same email is marked « retake ». */
 const RETAKE_DAYS = 30;
 const MIN_LEARNER_TURNS = 2;
 const MIN_LEARNER_WORDS = 8;
@@ -44,14 +45,27 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 type UnitState = { startedAt: Date; deadlineAt: Date; submittedAt: Date | null; timedOut: boolean };
 type Response = { answer: string; correct: boolean; at: Date; ms: number; plays: number | null };
 
-export async function startAttempt(utm: { source?: string; medium?: string; campaign?: string } = {}): Promise<{ token: string }> {
+export async function startAttempt(utm: { source?: string; medium?: string; campaign?: string } = {}, premium?: { lead: PlacementLead; priceFcfa: number }, now = new Date()): Promise<{ token: string; id: string }> {
   const token = randomBytes(24).toString("base64url");
   const audio = await audioInfo();
-  await PlacementAttempt.create({ tokenHash: hash(token), bankVersion: BANK_VERSION, seed: randomInt(1, 2 ** 31 - 1), audio, utmSource: clip(utm.source, 80), utmMedium: clip(utm.medium, 80), utmCampaign: clip(utm.campaign, 80) });
-  return { token };
+  const d = await PlacementAttempt.create({
+    tokenHash: hash(token),
+    bankVersion: BANK_VERSION,
+    seed: randomInt(1, 2 ** 31 - 1),
+    audio,
+    utmSource: clip(utm.source, 80),
+    utmMedium: clip(utm.medium, 80),
+    utmCampaign: clip(utm.campaign, 80),
+    ...(premium ? { tier: "premium", lead: { ...premium.lead, createdAt: now }, premium: { status: "pending", via: "", priceFcfa: premium.priceFcfa, paymentId: null, code: "", unlockedAt: null } } : {}),
+  });
+  return { token, id: String(d._id) };
 }
 
-async function byToken(token: string) {
+/** Premium attempt whose access is open (paid, code or staff). */
+export const isPremium = (d: Pick<PlacementAttemptDoc, "tier" | "premium">) => d.tier === "premium" && d.premium?.status === "unlocked";
+const PREMIUM_ONLY = "La partie orale fait partie du test Premium.";
+
+export async function byToken(token: string) {
   if (typeof token !== "string" || token.length < 20 || token.length > 64) throw new PlacementError("Test introuvable : recommencez, s'il vous plaît.");
   const h = hash(token);
   const d = await PlacementAttempt.findOne({ $or: [{ tokenHash: h }, { altTokenHashes: h }] });
@@ -88,6 +102,9 @@ export type AttemptState = {
   units: Partial<Record<UnitId, { deadlineAt: number; submitted: boolean; timedOut: boolean }>>;
   answers: Record<string, string>;
   lead: { firstName: string } | null;
+  tier: "free" | "premium";
+  /** Premium: « pending » until paid / unlocked. */
+  premium: { status: "pending" | "unlocked"; priceFcfa: number } | null;
   written: boolean;
   readAloud: number | null;
   call: { status: string; note: string } | null;
@@ -105,6 +122,8 @@ export async function attemptState(token: string, now = new Date()): Promise<Att
     units: Object.fromEntries(Object.entries(units).map(([k, u]) => [k, { deadlineAt: new Date(u.deadlineAt).getTime(), submitted: !!u.submittedAt, timedOut: !!u.timedOut }])),
     answers: answersOf(d) as Record<string, string>,
     lead: d.lead ? { firstName: d.lead.firstName } : null,
+    tier: d.tier === "premium" ? "premium" : "free",
+    premium: d.tier === "premium" ? { status: d.premium?.status === "unlocked" ? "unlocked" : "pending", priceFcfa: d.premium?.priceFcfa ?? 0 } : null,
     written: !!d.writtenAt,
     readAloud: d.readAloud?.percent ?? null,
     call: d.call ? { status: d.call.status, note: d.call.note ?? "" } : null,
@@ -128,6 +147,7 @@ export async function saveSelfAssessment(token: string, raw: { sa1?: unknown; sa
 export async function startUnit(token: string, unit: unknown, now = new Date()): Promise<{ deadlineAt: number; serverNow: number }> {
   if (!isUnitId(unit)) throw new PlacementError("Section inconnue.");
   const d = await byToken(token);
+  if (d.tier === "premium" && !isPremium(d)) throw new PlacementError("Le paiement de votre test Premium n'est pas encore confirmé.");
   await closeExpired(d, now);
   const units = unitsOf(d);
   const existing = units[unit];
@@ -191,6 +211,23 @@ export async function countTabSwitch(token: string) {
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 export type LeadInput = { firstName?: string; lastName?: string; field?: string; email?: string; phone?: string; consentAnalysis?: boolean; consentMarketing?: boolean };
+export type PlacementLead = { firstName: string; lastName: string; field: string; email: string; phone: string; consentAnalysis: true; consentMarketing: boolean };
+
+/** Checks the form (French messages with the field). */
+export function cleanLead(lead: LeadInput): PlacementLead {
+  const firstName = clip(lead.firstName, 60);
+  const lastName = clip(lead.lastName, 60);
+  const field = clip(lead.field, 120);
+  const email = clip(lead.email, 200).toLowerCase();
+  if (!firstName) throw new PlacementError("Indiquez votre prénom.", "firstName");
+  if (!lastName) throw new PlacementError("Indiquez votre nom.", "lastName");
+  if (!field) throw new PlacementError("Indiquez votre métier ou votre domaine d'études.", "field");
+  if (!EMAIL_RE.test(email)) throw new PlacementError("Indiquez une adresse email valide.", "email");
+  const phoneRaw = clip(lead.phone, 40);
+  if (phoneRaw && !normalizePhone(phoneRaw)) throw new PlacementError("Numéro WhatsApp invalide (ajoutez l'indicatif si vous n'êtes pas au Burkina Faso).", "phone");
+  if (!lead.consentAnalysis) throw new PlacementError("Merci d'accepter l'analyse de vos réponses pour recevoir votre résultat.", "consentAnalysis");
+  return { firstName, lastName, field, email, phone: phoneRaw ? (normalizePhone(phoneRaw) ?? phoneRaw) : "", consentAnalysis: true, consentMarketing: !!lead.consentMarketing };
+}
 
 function speakingOf(d: PlacementAttemptDoc): SpeakingInput | null {
   const c = d.call;
@@ -220,26 +257,20 @@ export async function diagnosticLead(diagnosticToken: string) {
   return { id: String(d._id), firstName: d.lead.firstName, lastName: d.lead.lastName ?? "", field: d.lead.field ?? "", email: d.lead.email, phone: d.lead.phone ?? "" };
 }
 
-/** Email + consent once every unit is closed → the written result (stored). Idempotent. */
+/**
+ * Email + consent once every unit is closed → the written result (stored). Idempotent. A Premium
+ * attempt already has its lead (given before paying): the form isn't asked again.
+ */
 export async function submitLead(token: string, lead: LeadInput, opts: { diagnosticToken?: string } = {}, now = new Date()) {
   const d = await byToken(token);
   await closeExpired(d, now);
   if (d.writtenAt && d.lead) return { firstName: d.lead.firstName, overall: (d.result as PlacementResult).overall.level };
   const units = unitsOf(d);
   if (UNIT_IDS.some((u) => !units[u]?.submittedAt)) throw new PlacementError("Terminez d'abord toutes les parties du test.");
-  const firstName = clip(lead.firstName, 60);
-  const lastName = clip(lead.lastName, 60);
-  const field = clip(lead.field, 120);
-  const email = clip(lead.email, 200).toLowerCase();
-  if (!firstName) throw new PlacementError("Indiquez votre prénom.", "firstName");
-  if (!lastName) throw new PlacementError("Indiquez votre nom.", "lastName");
-  if (!field) throw new PlacementError("Indiquez votre métier ou votre domaine d'études.", "field");
-  if (!EMAIL_RE.test(email)) throw new PlacementError("Indiquez une adresse email valide.", "email");
-  const phoneRaw = clip(lead.phone, 40);
-  if (phoneRaw && !normalizePhone(phoneRaw)) throw new PlacementError("Numéro WhatsApp invalide (ajoutez l'indicatif si vous n'êtes pas au Burkina Faso).", "phone");
-  if (!lead.consentAnalysis) throw new PlacementError("Merci d'accepter l'analyse de vos réponses pour recevoir votre résultat.", "consentAnalysis");
-
-  d.lead = { firstName, lastName, field, email, phone: phoneRaw ? (normalizePhone(phoneRaw) ?? phoneRaw) : "", consentAnalysis: true, consentMarketing: !!lead.consentMarketing, createdAt: now };
+  const premiumLead = d.tier === "premium" && d.lead?.email ? d.lead : null;
+  const l = premiumLead ? null : cleanLead(lead);
+  if (l) d.lead = { ...l, createdAt: now };
+  const { firstName, email } = d.lead!;
   d.isRetake = !!(await PlacementAttempt.exists({ _id: { $ne: d._id }, "lead.email": email, writtenAt: { $gte: new Date(now.getTime() - RETAKE_DAYS * 86_400_000) } }));
   const diag = opts.diagnosticToken ? await diagnosticLead(opts.diagnosticToken) : null;
   if (diag) d.diagnosticId = new Types.ObjectId(diag.id);
@@ -253,6 +284,7 @@ export async function submitLead(token: string, lead: LeadInput, opts: { diagnos
 
 export async function saveReadAloud(token: string, heard: unknown) {
   const d = await byToken(token);
+  if (!isPremium(d)) throw new PlacementError(PREMIUM_ONLY);
   if (!d.writtenAt) throw new PlacementError("Terminez d'abord le test écrit.");
   if (d.completedAt) throw new PlacementError("Votre résultat est déjà prêt.");
   const xs = (Array.isArray(heard) ? heard : []).slice(0, READ_ALOUD.length).map((h) => clip(h, 400));
@@ -298,39 +330,34 @@ async function callActivity(): Promise<Pick<ActivityDoc, "_id" | "title" | "leve
   return a;
 }
 
-/** Can this attempt have the call? (engine, scenario, platform budget, one call per email every 30 days). */
-export async function callAvailability(token: string, now = new Date()): Promise<{ available: boolean; reason: string; partnerName: string; difficulty: number }> {
+/**
+ * Can this attempt have the call? Premium only (paid: no visitor limits nor platform budget stop —
+ * like bought minutes), with a ready scenario and the engine; one call per attempt (a call that
+ * never started can be tried again).
+ */
+export async function callAvailability(token: string): Promise<{ available: boolean; reason: string; partnerName: string; difficulty: number }> {
   const d = await byToken(token);
   const { partnerName } = await placementSettings();
   const difficulty = d.result ? callDifficulty((d.result as PlacementResult).overall.num) : 2;
   const no = (reason: string) => ({ available: false, reason, partnerName, difficulty });
+  if (!isPremium(d)) return no(PREMIUM_ONLY);
   if (!conversationEngine()) return no("La conversation avec Team Ish n'est pas encore disponible.");
   if (!(await callActivity())) return no("La conversation avec Team Ish n'est pas encore disponible.");
-  if ((await budgetState(now)).secondsLeft < 60) return no("La conversation avec Team Ish est très demandée ce mois-ci : elle revient bientôt.");
   if (d.call && d.call.status !== "failed") return { available: d.call.status === "started", reason: d.call.status === "started" ? "" : "Vous avez déjà parlé avec Team Ish.", partnerName, difficulty };
-  if (d.lead && (await PlacementAttempt.exists({ _id: { $ne: d._id }, "lead.email": d.lead.email, "call.status": { $in: ["ended", "debriefed"] }, "call.startedAt": { $gte: new Date(now.getTime() - RETAKE_DAYS * 86_400_000) } })))
-    return no("Vous avez déjà parlé avec Team Ish ces 30 derniers jours : votre résultat oral précédent reste valable.");
   return { available: true, reason: "", partnerName, difficulty };
 }
 
-export async function startCall(token: string, opts: { ip: string; staff?: boolean }, now = new Date()) {
+export async function startCall(token: string, now = new Date()) {
   const d = await byToken(token);
   if (!d.writtenAt || !d.lead) throw new PlacementError("Terminez d'abord le test écrit.");
   if (d.completedAt) throw new PlacementError("Votre résultat est déjà prêt.");
-  const av = await callAvailability(token, now);
+  const av = await callAvailability(token);
   if (!av.available) throw new PlacementError(av.reason || "La conversation n'est pas disponible.");
   if (d.call?.status === "started") throw new PlacementError("Votre conversation a déjà commencé : terminez-la d'abord.");
-  if (!opts.staff) {
-    const ip = await hitRateLimit(`placement-call:${opts.ip}`, 3, 24 * 3600_000);
-    if (!ip.allowed) throw new PlacementError("Plusieurs conversations ont déjà été lancées depuis cette connexion aujourd'hui : revenez demain.");
-    const all = await hitRateLimit("placement-call:all", 40, 3600_000);
-    if (!all.allowed) throw new PlacementError("La conversation avec Team Ish est très demandée en ce moment : réessayez dans une heure.");
-  }
   const engine = conversationEngine()!;
   const activity = (await callActivity())!;
   const c = activity.content as RolePlayContent;
-  const pool = await budgetState(now);
-  const limitS = Math.floor(Math.min(c.maxMinutes * 60, CALL_MAX_S, pool.secondsLeft));
+  const limitS = Math.floor(Math.min(c.maxMinutes * 60, CALL_MAX_S));
   let agentId: string;
   let signedUrl: string;
   let conversationId: string;
@@ -469,7 +496,7 @@ export async function settlePlacement(now = new Date()): Promise<{ calls: number
 
 async function finalizeDoc(d: InstanceType<typeof PlacementAttempt>, now: Date) {
   if (!d.writtenAt || !d.lead) throw new PlacementError("Terminez d'abord le test.");
-  if (!d.jobWords && d.lead.field) {
+  if (isPremium(d) && !d.jobWords && d.lead.field) {
     try {
       const { professionWordsToday } = await import("@/lib/vocabulary");
       const words = await professionWordsToday(d.lead.field, now);

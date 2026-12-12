@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { connection } from "next/server";
 import { redirect } from "next/navigation";
-import { BarChart3, Briefcase, Download, Mail, MessagesSquare, Search, Settings } from "lucide-react";
+import { BarChart3, Briefcase, Crown, Download, Mail, Map as MapIcon, MessagesSquare, Search, Settings } from "lucide-react";
 import { actorOf, requireStaff } from "@/lib/admin/context";
 import { can } from "@/lib/admin/permissions";
 import { listAttempts } from "@/lib/placement/report";
@@ -25,7 +25,13 @@ const SPEAKING: Record<string, { label: string; cls: string }> = {
   reviewed: { label: "Speaking reviewed", cls: "bg-brand-soft text-primary" },
 };
 const LEVELS = ["Pré-A1", "A1", "A2", "B1", "B2", "C1"];
-type SP = { q?: string; oral?: string; niveau?: string; depuis?: string; statut?: string };
+type SP = { q?: string; oral?: string; niveau?: string; depuis?: string; statut?: string; offre?: string };
+const OFFERS = [
+  { value: "", label: "All tests" },
+  { value: "premium", label: "Premium" },
+  { value: "roadmap", label: "Roadmap to publish" },
+  { value: "free", label: "Free" },
+];
 
 async function Attempts({ searchParams }: { searchParams: Promise<SP> }) {
   const me = await requireStaff("/admin/test-de-niveau");
@@ -38,9 +44,10 @@ async function Attempts({ searchParams }: { searchParams: Promise<SP> }) {
   const level = LEVELS.includes(sp.niveau ?? "") ? sp.niveau! : "";
   const from = /^\d{4}-\d{2}-\d{2}$/.test(sp.depuis ?? "") ? sp.depuis! : "";
   const status = ["new", "contacted", "closed"].includes(sp.statut ?? "") ? sp.statut! : "";
-  const [r, ready, launched] = await Promise.all([listAttempts({ q, speaking, level, from, status }), placementReady(), isLaunched("placement")]);
+  const offer = OFFERS.some((o) => o.value === sp.offre) ? sp.offre! : "";
+  const [r, ready, launched] = await Promise.all([listAttempts({ q, speaking, level, from, status, tier: offer }), placementReady(), isLaunched("placement")]);
   const params = (p: Record<string, string>) => {
-    const u = new URLSearchParams({ ...(q ? { q } : {}), ...(speaking ? { oral: speaking } : {}), ...(level ? { niveau: level } : {}), ...(from ? { depuis: from } : {}), ...(status ? { statut: status } : {}), ...p });
+    const u = new URLSearchParams({ ...(q ? { q } : {}), ...(speaking ? { oral: speaking } : {}), ...(level ? { niveau: level } : {}), ...(from ? { depuis: from } : {}), ...(status ? { statut: status } : {}), ...(offer ? { offre: offer } : {}), ...p });
     for (const [k, v] of [...u.entries()]) if (!v) u.delete(k);
     return u.size ? `?${u}` : "";
   };
@@ -56,7 +63,7 @@ async function Attempts({ searchParams }: { searchParams: Promise<SP> }) {
     <div className="grid max-w-6xl gap-5">
       <PageHeader
         title="Placement tests"
-        subtitle="People who took the free placement test (/test-de-niveau) without an account: their level, the recommended Essentials programme, and the Team Ish call to review."
+        subtitle="People who took the placement test (/test-de-niveau) without an account: Free (level and score) or Premium (+ Team Ish call, detailed feedback and the 3-month roadmap you publish)."
         actions={
           <div className="flex flex-wrap gap-2">
             <Link href="/admin/test-de-niveau/stats" className="inline-flex h-10 items-center gap-2 rounded-xl border-2 border-border bg-white px-3.5 text-sm font-semibold text-brand-deep hover:border-primary/40">
@@ -98,11 +105,12 @@ async function Attempts({ searchParams }: { searchParams: Promise<SP> }) {
         </p>
       )}
 
-      <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <dl className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         {[
           { label: "Finished (email given)", value: r.written, accent: false },
+          { label: "Premium", value: r.premium, accent: false },
+          { label: "Roadmaps to publish", value: r.roadmaps, accent: r.roadmaps > 0 },
           { label: "Speaking to review", value: r.speaking.pending_review ?? 0, accent: (r.speaking.pending_review ?? 0) > 0 },
-          { label: "Started", value: r.started, accent: false },
           { label: "Completion rate", value: r.started ? `${Math.round((r.written / r.started) * 100)} %` : "—", accent: false },
         ].map((x) => (
           <div key={x.label} className={cn("flex flex-col-reverse rounded-2xl border bg-card px-4 py-3", x.accent ? "border-coral/50" : "border-border")}>
@@ -115,6 +123,7 @@ async function Attempts({ searchParams }: { searchParams: Promise<SP> }) {
       <div className="grid gap-3 rounded-2xl border border-border bg-card p-3">
         <form action="/admin/test-de-niveau" className="flex flex-wrap gap-2">
           {speaking && <input type="hidden" name="oral" value={speaking} />}
+          {offer && <input type="hidden" name="offre" value={offer} />}
           <label className="relative min-w-0 flex-1">
             <span className="sr-only">Search</span>
             <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
@@ -142,6 +151,15 @@ async function Attempts({ searchParams }: { searchParams: Promise<SP> }) {
             Search
           </button>
         </form>
+        <nav aria-label="Version" className="flex flex-wrap gap-1.5">
+          {OFFERS.map((o) => (
+            <Link key={o.value || "all"} href={`/admin/test-de-niveau${params({ offre: o.value })}`} className={cn("inline-flex items-center gap-1.5 rounded-full border-2 px-3 py-1 text-sm font-semibold", offer === o.value ? "border-brand-deep bg-brand-deep text-white" : "border-border bg-white text-brand-deep hover:border-primary/40")}>
+              {o.value === "premium" && <Crown className="size-3.5" aria-hidden />}
+              {o.label}
+              {o.value === "roadmap" && <span className={cn("rounded-full px-1.5 text-xs tabular-nums", offer === o.value ? "bg-white/20" : "bg-muted")}>{r.roadmaps}</span>}
+            </Link>
+          ))}
+        </nav>
         <nav aria-label="Speaking part" className="flex flex-wrap gap-1.5">
           {tabs.map((t) => (
             <Link key={t.value || "all"} href={`/admin/test-de-niveau${params({ oral: t.value })}`} className={cn("inline-flex items-center gap-1.5 rounded-full border-2 px-3 py-1 text-sm font-semibold", speaking === t.value ? "border-primary bg-primary text-white" : "border-border bg-white text-brand-deep hover:border-primary/40")}>
@@ -153,7 +171,7 @@ async function Attempts({ searchParams }: { searchParams: Promise<SP> }) {
       </div>
 
       {r.rows.length === 0 ? (
-        <EmptyState>{q || speaking || level || from || status ? "No test matches these filters." : "No finished test yet. Share the link: /test-de-niveau"}</EmptyState>
+        <EmptyState>{q || speaking || level || from || status || offer ? "No test matches these filters." : "No finished test yet. Share the link: /test-de-niveau"}</EmptyState>
       ) : (
         <ul className="grid gap-3">
           {r.rows.map((d) => {
@@ -182,7 +200,19 @@ async function Attempts({ searchParams }: { searchParams: Promise<SP> }) {
                     {l.phone ? ` · ${displayPhone(l.phone)}` : ""} · {fmtDate(d.writtenAt)} · {PROGRAMMES[d.recommendedProgramme as ProgrammeId]?.name ?? "—"}
                   </p>
                   <p className="mt-1 flex flex-wrap gap-1.5">
-                    <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-bold", sp.cls)}>{sp.label}</span>
+                    {d.tier === "premium" ? (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-brand-deep px-2.5 py-0.5 text-xs font-bold text-white">
+                        <Crown className="size-3" aria-hidden /> Premium
+                      </span>
+                    ) : (
+                      <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-semibold text-muted-foreground">Free</span>
+                    )}
+                    {d.tier === "premium" && d.roadmap?.generatedAt && !d.roadmap.publishedAt && (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-coral bg-white px-2.5 py-0.5 text-xs font-bold text-coral-dark">
+                        <MapIcon className="size-3" aria-hidden /> Roadmap to publish
+                      </span>
+                    )}
+                    {d.tier === "premium" && <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-bold", sp.cls)}>{sp.label}</span>}
                     {d.call?.status === "debriefed" && (
                       <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2.5 py-0.5 text-xs font-semibold text-brand-deep">
                         <MessagesSquare className="size-3" aria-hidden /> Call {d.call.score ?? "—"}/100

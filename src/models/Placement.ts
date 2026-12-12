@@ -65,6 +65,41 @@ const placementAttemptSchema = new Schema(
     /** Audio durations the attempt was timed with (key → seconds), frozen at start. */
     audio: { type: Schema.Types.Mixed, default: () => ({}) },
     lead: { type: leadShape, default: null },
+    /**
+     * Free (the written test, the level and score) or Premium (owner decision 2026-12-12: + the read-aloud
+     * check, the Team Ish call, the detailed feedback and a 3-month roadmap). Chosen before starting;
+     * a Premium attempt takes the lead first and opens once paid (CinetPay, as a guest) or unlocked with
+     * an access code (or by staff, to test).
+     */
+    tier: { type: String, enum: ["free", "premium"], default: "free" },
+    premium: {
+      type: {
+        status: { type: String, enum: ["pending", "unlocked"], default: "pending" },
+        via: { type: String, enum: ["", "payment", "code", "staff"], default: "" },
+        priceFcfa: { type: Number, default: 0 },
+        paymentId: { type: Schema.Types.ObjectId, ref: "Payment", default: null },
+        code: { type: String, default: "" },
+        unlockedAt: { type: Date, default: null },
+      },
+      default: null,
+      _id: false,
+    },
+    /**
+     * Premium: the 3-month roadmap (src/lib/placement/roadmap.ts) — drafted by Claude (or the template),
+     * edited by a coach, shown to the person once published.
+     */
+    roadmap: {
+      type: {
+        plan: { type: Schema.Types.Mixed, default: null },
+        source: { type: String, enum: ["ai", "template"], default: "ai" },
+        generatedAt: { type: Date, default: null },
+        editedBy: { type: Schema.Types.ObjectId, ref: "User", default: null },
+        editedAt: { type: Date, default: null },
+        publishedAt: { type: Date, default: null },
+      },
+      default: null,
+      _id: false,
+    },
     diagnosticId: { type: Schema.Types.ObjectId, ref: "Diagnostic", default: null },
     isRetake: { type: Boolean, default: false },
     /** Written part finished (lead captured, written result computed). */
@@ -99,6 +134,7 @@ placementAttemptSchema.index({ altTokenHashes: 1 });
 placementAttemptSchema.index({ completedAt: -1 });
 placementAttemptSchema.index({ "lead.email": 1, completedAt: -1 });
 placementAttemptSchema.index({ "call.status": 1, "call.startedAt": 1 });
+placementAttemptSchema.index({ tier: 1, writtenAt: -1 });
 
 export type PlacementAttemptDoc = InferSchemaType<typeof placementAttemptSchema> & { _id: Types.ObjectId };
 export const PlacementAttempt: Model<PlacementAttemptDoc> = defineModel<PlacementAttemptDoc>("PlacementAttempt", placementAttemptSchema);
@@ -119,3 +155,25 @@ const placementAudioSchema = new Schema(
 );
 export type PlacementAudioDoc = InferSchemaType<typeof placementAudioSchema> & { _id: Types.ObjectId };
 export const PlacementAudio: Model<PlacementAudioDoc> = defineModel<PlacementAudioDoc>("PlacementAudio", placementAudioSchema);
+
+/**
+ * Access codes for the Premium placement test (Admin → Placement tests → Settings): handed out by
+ * the team (paid by Mobile Money / WhatsApp, partners, gifts). Each use unlocks one attempt.
+ */
+const placementCodeSchema = new Schema(
+  {
+    code: { type: String, required: true, unique: true, uppercase: true, trim: true },
+    /** Who it's for (staff only). */
+    label: { type: String, default: "", trim: true, maxlength: 120 },
+    maxUses: { type: Number, default: 1, min: 1 },
+    uses: { type: Number, default: 0, min: 0 },
+    attemptIds: { type: [Schema.Types.ObjectId], ref: "PlacementAttempt", default: [] },
+    expiresAt: { type: Date, default: null },
+    active: { type: Boolean, default: true },
+    createdBy: { type: Schema.Types.ObjectId, ref: "User", default: null },
+  },
+  { timestamps: true },
+);
+placementCodeSchema.index({ createdAt: -1 });
+export type PlacementCodeDoc = InferSchemaType<typeof placementCodeSchema> & { _id: Types.ObjectId };
+export const PlacementCode: Model<PlacementCodeDoc> = defineModel<PlacementCodeDoc>("PlacementCode", placementCodeSchema);

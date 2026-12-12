@@ -119,14 +119,17 @@ export function AudioList({ rows }: { rows: AudioRow[] }) {
   const [msg, setMsg] = useState("");
   const [, start] = useTransition();
   const todo = rows.filter((r) => !r.human && (!r.durationS || r.stale)).map((r) => r.key);
-  const act = (key: string, fn: () => Promise<{ ok: boolean; error?: string }>) =>
+  // The spinner is set outside the transition: React holds back updates made inside one until it ends,
+  // and a generation takes several seconds (all of them: a minute or two).
+  const act = (key: string, fn: () => Promise<{ ok: boolean; error?: string }>) => {
+    setBusy(key);
+    setMsg("");
     start(async () => {
-      setBusy(key);
-      setMsg("");
       const r = await fn().catch(() => ({ ok: false, error: "Something went wrong: try again." }));
       setBusy("");
-      if (!r.ok) setMsg(r.error ?? "");
+      setMsg(r.ok ? "" : (r.error ?? ""));
     });
+  };
   const upload = (key: string, file: File) =>
     act(key, async () => {
       const d = await durationOf(file);
@@ -139,7 +142,7 @@ export function AudioList({ rows }: { rows: AudioRow[] }) {
         <h2 className="font-heading text-lg font-extrabold text-brand-deep">Audio</h2>
         {todo.length > 0 && (
           <button type="button" disabled={!!busy} onClick={() => act("all", () => generateMissingAudioAction(todo))} className={btn.primary}>
-            {busy === "all" ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <AudioLines className="size-4" aria-hidden />} Generate the {todo.length} missing / outdated
+            {busy === "all" ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <AudioLines className="size-4" aria-hidden />} {busy === "all" ? "Generating… (a minute or two)" : `Generate the ${todo.length} missing / outdated`}
           </button>
         )}
       </div>

@@ -7,6 +7,7 @@ const fcfa = (n: number) => `${new Intl.NumberFormat("fr-FR").format(n).replace(
 /** Receipt email to the buyer once access is given (never blocks; needs an email address). */
 export async function sendReceipt(p: PaymentDoc) {
   try {
+    if (p.kind === "placement") return await placementReceipt(p);
     const u = await User.findById(p.userId).select("name email").lean();
     if (!u?.email) return;
     await sendPaymentReceiptEmail(u.email, {
@@ -22,6 +23,23 @@ export async function sendReceipt(p: PaymentDoc) {
   } catch (e) {
     console.error("[payments] receipt", e);
   }
+}
+
+/** The Premium placement test, paid by a visitor: the receipt carries a link that reopens their test (any device). */
+async function placementReceipt(p: PaymentDoc) {
+  const email = p.guest?.email;
+  if (!email) return;
+  const { resumeUrl } = await import("@/lib/placement/premium");
+  await sendPaymentReceiptEmail(email, {
+    firstName: (p.guest?.name ?? "").split(" ")[0] || "",
+    label: p.label,
+    amount: fcfa(p.amount),
+    reference: p.transactionId,
+    method: p.method,
+    date: new Intl.DateTimeFormat("fr-FR", { dateStyle: "long", timeStyle: "short", timeZone: process.env.APP_TZ || "Africa/Ouagadougou" }).format(p.paidAt ?? new Date()),
+    url: await resumeUrl(p.itemId),
+    button: "Commencer mon test Premium",
+  });
 }
 
 export { fcfa };

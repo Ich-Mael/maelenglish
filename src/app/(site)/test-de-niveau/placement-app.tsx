@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
-import { ArrowLeft, ArrowRight, BookOpenText, Bookmark, CheckCircle2, Clock, Ear, Headphones, Loader2, Mic, MessagesSquare, Play, RotateCcw, SpellCheck, Volume2, Wifi } from "lucide-react";
+import { ArrowLeft, ArrowRight, BookOpenText, Bookmark, CheckCircle2, Clock, Crown, Ear, Headphones, KeyRound, Loader2, Mic, MessagesSquare, Play, RotateCcw, SpellCheck, Volume2, Wifi } from "lucide-react";
 import { BUTTON } from "@/components/site/ui";
 import { fr } from "@/lib/diagnostic/questions";
 import { phraseAccuracy } from "@/lib/lab/speech";
@@ -23,9 +23,11 @@ import {
   selfAssessmentAction,
   startCallAction,
   startPlacementAction,
+  startPremiumAction,
   startUnitAction,
   submitUnitAction,
   tabSwitchAction,
+  unlockPremiumAction,
 } from "./actions";
 import { cn } from "cn";
 
@@ -36,6 +38,9 @@ import { cn } from "cn";
  * clock, and keeps running through a reload) → email → optional speaking part (read aloud with the
  * browser's speech recognition, then a 3-minute call with Team Ish) → the report. The browser keeps
  * only the token (localStorage, in try/catch); answers are saved on the server one by one.
+ * Two versions (owner decision 2026-12-12), chosen on the welcome screen: Free (the written test →
+ * the level and score) and Premium (details asked first, paid online or opened with an access code;
+ * + the speaking part, the detailed feedback and a 3-month roadmap from a coach).
  */
 
 const LiveCall = dynamic(() => import("@/components/conversation/live-call"), {
@@ -56,6 +61,8 @@ const PARTNER_AVATAR = "/images/anisha-512.webp";
 type Section = "grammar" | "vocabulary" | "listening" | "pron";
 type Phase =
   | { k: "intro" }
+  | { k: "premium" }
+  | { k: "premium-pending" }
   | { k: "check" }
   | { k: "self"; step: number }
   | { k: "transition"; section: Section }
@@ -68,7 +75,9 @@ type Phase =
   | { k: "finishing"; label: string }
   | { k: "report" };
 
-type Saved = { token: string; plays?: Record<string, number>; done?: boolean };
+type Saved = { token: string; plays?: Record<string, number>; done?: boolean; premium?: boolean };
+export type PremiumOfferView = { priceFcfa: number; online: boolean };
+const fcfa = (n: number) => `${new Intl.NumberFormat("fr-FR").format(n).replace(/[  ]/g, " ")} FCFA`;
 const load = (): Saved | null => {
   try {
     const raw = localStorage.getItem(KEY);
@@ -94,6 +103,7 @@ const SECTION_INFO: Record<Section, { n: number; title: string; icon: typeof Spe
   pron: { n: 3, title: "Prononciation", icon: Ear, count: (b) => `${b.pron.items.length} questions`, minutes: (b) => `${Math.max(1, Math.round(b.pron.seconds / 60))} min`, text: "Écoutez et choisissez ce que vous entendez." },
 };
 const STEPS = ["Grammaire", "Vocabulaire", "Écoute", "Oral"];
+const FREE_STEPS = STEPS.slice(0, 3);
 
 function nextAfter(unit: UnitId): Phase {
   if (unit === "grammar") return { k: "transition", section: "vocabulary" };
@@ -106,6 +116,7 @@ function nextAfter(unit: UnitId): Phase {
 /** Where to resume from the server's state. */
 function phaseFrom(st: AttemptState): Phase {
   if (st.completed) return { k: "report" };
+  if (st.tier === "premium" && st.premium?.status !== "unlocked") return { k: "premium-pending" };
   if (st.written) return { k: "speaking" };
   if (!st.selfAssessment) return { k: "self", step: 0 };
   for (const u of UNITS) {
@@ -118,7 +129,7 @@ function phaseFrom(st: AttemptState): Phase {
 
 const recognitionSupported = () => typeof window !== "undefined" && !!((window as unknown as { SpeechRecognition?: unknown }).SpeechRecognition ?? (window as unknown as { webkitSpeechRecognition?: unknown }).webkitSpeechRecognition);
 
-export function PlacementApp({ diagnosticOn }: { diagnosticOn: boolean }) {
+export function PlacementApp({ diagnosticOn, offer, staff }: { diagnosticOn: boolean; offer: PremiumOfferView; staff: boolean }) {
   const [phase, setPhase] = useState<Phase>({ k: "intro" });
   const [token, setToken] = useState("");
   const [state, setState] = useState<AttemptState | null>(null);
@@ -180,6 +191,20 @@ export function PlacementApp({ diagnosticOn }: { diagnosticOn: boolean }) {
     } else go({ k: "speaking" });
   };
 
+  const finalizeNow = (label = "Calcul de votre niveau…", t = token) => {
+    go({ k: "finishing", label });
+    start(async () => {
+      const r = await finalizeAction(t);
+      if (!r.ok) {
+        setError(r.error);
+        return go(state?.tier === "free" ? { k: "lead" } : { k: "speaking" });
+      }
+      store({ token: t, done: true });
+      setReport(r.report);
+      go({ k: "report" });
+    });
+  };
+
   const resume = (t: string) =>
     start(async () => {
       const r = await loadPlacementAction(t);
@@ -193,8 +218,31 @@ export function PlacementApp({ diagnosticOn }: { diagnosticOn: boolean }) {
       setDismissed(true);
       const p = phaseFrom(r.state);
       if (p.k === "report") await showReport(t);
+      // The free test has no speaking part: a result left before « Voir mon résultat » is shown now.
+      else if (p.k === "speaking" && r.state.tier === "free") finalizeNow(undefined, t);
       else go(p);
     });
+
+  // « ?reprendre=<token> » (emailed link: receipt) or « ?reprendre=1 » (back from the payment page): resume at once.
+  const autoResumed = useRef(false);
+  useEffect(() => {
+    if (autoResumed.current) return;
+    autoResumed.current = true;
+    const v = new URLSearchParams(window.location.search).get("reprendre");
+    // « ?offre=premium » (the presentation page's Premium button, the free result's Premium card): straight to Premium.
+    if (!v && new URLSearchParams(window.location.search).get("offre") === "premium" && !load()?.token) {
+      // Not cancelled on cleanup: the ref above makes the effect run once (dev Strict Mode runs it twice).
+      requestAnimationFrame(() => go({ k: "premium" }));
+      return;
+    }
+    if (!v) return;
+    window.history.replaceState(null, "", window.location.pathname);
+    const t = v.length >= 20 ? v : load()?.token;
+    if (!t) return;
+    if (t !== load()?.token) store({ token: t });
+    resume(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const begin = () =>
     start(async () => {
@@ -237,18 +285,12 @@ export function PlacementApp({ diagnosticOn }: { diagnosticOn: boolean }) {
       go(timedOut ? { k: "timeup", next } : next);
     });
 
-  const finalizeNow = (label = "Calcul de votre niveau…") => {
-    go({ k: "finishing", label });
-    start(async () => {
-      const r = await finalizeAction(token);
-      if (!r.ok) {
-        setError(r.error);
-        return go({ k: "speaking" });
-      }
-      store({ token, done: true });
-      setReport(r.report);
-      go({ k: "report" });
-    });
+  const premiumOpened = (t: string, st: AttemptState) => {
+    store({ token: t, premium: true });
+    setToken(t);
+    applyState(st);
+    setDismissed(true);
+    go({ k: "check" });
   };
 
   const bank = state?.bank;
@@ -278,22 +320,48 @@ export function PlacementApp({ diagnosticOn }: { diagnosticOn: boolean }) {
             </button>
           </div>
         )}
+        <Offers offer={offer} pending={pending} onFree={begin} onPremium={() => go({ k: "premium" })} />
+        {error && <p className="font-semibold text-coral-dark">{error}</p>}
         <ul className="grid gap-2 rounded-[2rem] border border-border bg-card p-5 text-ink sm:p-6">
           {[
             { icon: Headphones, text: "Prenez des écouteurs et installez-vous dans un endroit calme." },
             { icon: Wifi, text: "Une connexion stable suffit : les audios sont légers." },
             { icon: Clock, text: "Chaque partie est chronométrée. Vous pouvez faire une pause entre les parties." },
-            { icon: MessagesSquare, text: "À la fin, une courte conversation avec Team Ish (facultative) mesure votre oral." },
           ].map((x) => (
             <li key={x.text} className="flex items-start gap-3">
               <x.icon className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden /> {fr(x.text)}
             </li>
           ))}
         </ul>
-        <button type="button" onClick={begin} disabled={pending} className={cn(BUTTON.coral, "w-full sm:w-fit")}>
-          {pending ? <Loader2 className="size-5 animate-spin" aria-hidden /> : null} Commencer le test <ArrowRight className="size-5" aria-hidden />
-        </button>
-        {error && <p className="font-semibold text-coral-dark">{error}</p>}
+      </div>
+    );
+
+  if (phase.k === "premium")
+    return (
+      <div ref={top} className="scroll-mt-24">
+        <PremiumStart
+          offer={offer}
+          staff={staff}
+          pendingToken={saved?.premium && !saved.done ? saved.token : undefined}
+          onBack={() => go({ k: "intro" })}
+          onOpened={premiumOpened}
+          onPay={(t, url) => {
+            store({ token: t, premium: true });
+            window.location.href = url;
+          }}
+        />
+      </div>
+    );
+
+  if (phase.k === "premium-pending")
+    return (
+      <div ref={top} className="scroll-mt-24">
+        <PremiumPending
+          token={token}
+          offer={offer}
+          onOpened={(st) => premiumOpened(token, st)}
+          onRestart={restart}
+        />
       </div>
     );
 
@@ -301,7 +369,7 @@ export function PlacementApp({ diagnosticOn }: { diagnosticOn: boolean }) {
 
   return (
     <div ref={top} className="grid scroll-mt-24 gap-5">
-      <Steps phase={phase} />
+      <Steps phase={phase} steps={state.tier === "premium" ? STEPS : FREE_STEPS} />
       {error && (
         <p role="alert" className="rounded-2xl border-2 border-coral bg-white px-4 py-3 font-semibold text-coral-dark">
           {error}
@@ -382,14 +450,25 @@ export function PlacementApp({ diagnosticOn }: { diagnosticOn: boolean }) {
       {phase.k === "unit" && phase.unit === "pron" && (
         <PronUnit token={token} items={bank.pron.items} started={state.units.pron} offset={offset} answers={answers} onStarted={unitStarted} onPick={pick} onFinish={(timedOut) => finishUnit("pron", timedOut)} onError={setError} pending={pending} />
       )}
-      {phase.k === "lead" && (
+      {phase.k === "lead" && state.tier === "premium" && (
+        <WrittenDone
+          token={token}
+          firstName={state.lead?.firstName ?? ""}
+          onDone={(r) => {
+            setCall(r.call);
+            setState((s) => (s ? { ...s, written: true } : s));
+            go({ k: "speaking" });
+          }}
+        />
+      )}
+      {phase.k === "lead" && state.tier !== "premium" && (
         <LeadForm
           token={token}
           onDone={(r, email) => {
             setEmailedTo(email);
-            setCall(r.call);
             setState((s) => (s ? { ...s, written: true, lead: { firstName: r.firstName } } : s));
-            go({ k: "speaking" });
+            // The free test ends here: the level and score.
+            finalizeNow();
           }}
         />
       )}
@@ -431,12 +510,12 @@ export function PlacementApp({ diagnosticOn }: { diagnosticOn: boolean }) {
 
 // ── Pieces ────────────────────────────────────────────────────────────────
 
-function Steps({ phase }: { phase: Phase }) {
+function Steps({ phase, steps }: { phase: Phase; steps: string[] }) {
   const at =
     phase.k === "transition" ? ({ grammar: 0, vocabulary: 1, listening: 2, pron: 2 } as const)[phase.section] : phase.k === "unit" ? (phase.unit === "grammar" ? 0 : phase.unit === "vocabulary" ? 1 : 2) : ["lead", "speaking", "read", "call"].includes(phase.k) ? 3 : -1;
   return (
     <ol className="flex flex-wrap gap-x-3 gap-y-1 text-sm font-semibold" aria-label="Parties du test">
-      {STEPS.map((s, i) => (
+      {steps.map((s, i) => (
         <li key={s} className={cn("flex items-center gap-1.5", i === at ? "text-primary" : i < at ? "text-brand-deep/70" : "text-muted-foreground")} aria-current={i === at ? "step" : undefined}>
           <span className={cn("flex size-6 items-center justify-center rounded-full text-xs", i === at ? "bg-primary text-white" : i < at ? "bg-brand-soft text-primary" : "bg-muted")}>{i < at ? "✓" : i + 1}</span> {s}
         </li>
@@ -948,9 +1027,9 @@ function PronUnit({ token, items, started, offset, answers, onStarted, onPick, o
               ))}
             </div>
           ) : (
-            <PlayButton key={item.id} getAudio={() => audio.els.current[offsetOf(index)]} playsKey={item.id} label="Écouter" />
+            <PlayButton key={`play-${item.id}`} getAudio={() => audio.els.current[offsetOf(index)]} playsKey={item.id} label="Écouter" />
           )}
-          <Options key={item.id} item={item} value={answers[item.id]} onPick={(v) => onPick(item.id, v, { plays: playsOf(item.id) })} />
+          <Options key={`options-${item.id}`} item={item} value={answers[item.id]} onPick={(v) => onPick(item.id, v, { plays: playsOf(item.id) })} />
           <div className="flex items-center justify-between gap-2">
             <button type="button" onClick={() => setIndex((i) => Math.max(0, i - 1))} disabled={index === 0} className="flex items-center gap-1 text-sm font-semibold text-muted-foreground disabled:opacity-40">
               <ArrowLeft className="size-4" aria-hidden /> Précédente
@@ -968,12 +1047,13 @@ function PronUnit({ token, items, started, offset, answers, onStarted, onPick, o
 
 const input = "h-12 w-full rounded-2xl border-2 border-border bg-background px-4 text-base outline-none focus:border-primary aria-[invalid=true]:border-coral";
 
-function LeadForm({ token, onDone }: { token: string; onDone: (r: { firstName: string; overall: string; call: { available: boolean; reason: string; partnerName: string } }, email: string) => void }) {
-  const [v, setV] = useState({ firstName: "", lastName: "", field: "", email: "", phone: "", consentAnalysis: false, consentMarketing: false });
-  const [error, setError] = useState<{ text: string; field?: string } | null>(null);
-  const [pending, start] = useTransition();
+type LeadValues = { firstName: string; lastName: string; field: string; email: string; phone: string; consentAnalysis: boolean; consentMarketing: boolean };
+const EMPTY_LEAD: LeadValues = { firstName: "", lastName: "", field: "", email: "", phone: "", consentAnalysis: false, consentMarketing: false };
+
+/** The lead's values, pre-filled from a diagnostic done on this device (spec §11); `diagToken` links it. */
+function useLead() {
+  const [v, setV] = useState<LeadValues>(EMPTY_LEAD);
   const diagToken = useRef("");
-  // A diagnostic done on this device: pre-fill (spec §11).
   useEffect(() => {
     try {
       const d = JSON.parse(localStorage.getItem("me-diagnostic") ?? "null") as { token?: string } | null;
@@ -984,16 +1064,11 @@ function LeadForm({ token, onDone }: { token: string; onDone: (r: { firstName: s
       /* nothing */
     }
   }, []);
-  const set = (k: keyof typeof v) => (e: React.ChangeEvent<HTMLInputElement>) => setV((x) => ({ ...x, [k]: e.target.type === "checkbox" ? e.target.checked : e.target.value }));
-  const bad = (f: string) => error?.field === f;
-  const submit = (e: React.FormEvent) => {
-    e.preventDefault();
-    start(async () => {
-      const r = await leadAction(token, v, diagToken.current || undefined);
-      if (!r.ok) return setError({ text: r.error, field: r.field });
-      onDone(r, v.email);
-    });
-  };
+  return { v, setV, diagToken };
+}
+
+function LeadFields({ v, setV, bad }: { v: LeadValues; setV: React.Dispatch<React.SetStateAction<LeadValues>>; bad: (f: string) => boolean }) {
+  const set = (k: keyof LeadValues) => (e: React.ChangeEvent<HTMLInputElement>) => setV((x) => ({ ...x, [k]: e.target.type === "checkbox" ? e.target.checked : e.target.value }));
   const field = (k: "firstName" | "lastName" | "field" | "email" | "phone", label: string, type = "text", hint?: string, auto?: string) => (
     <label className="grid content-start gap-1.5">
       <span className="font-semibold text-brand-deep">{label}</span>
@@ -1002,11 +1077,7 @@ function LeadForm({ token, onDone }: { token: string; onDone: (r: { firstName: s
     </label>
   );
   return (
-    <form onSubmit={submit} className="grid gap-5 rounded-[2rem] border border-border bg-card p-6 sm:p-8" noValidate>
-      <div className="grid gap-1">
-        <h2 className="font-heading text-2xl font-extrabold text-brand-deep">{fr("Votre résultat est prêt. Où devons-nous l'envoyer ?")}</h2>
-        <p className="text-muted-foreground">{fr("Vous le verrez tout de suite à l'écran, et vous le recevrez aussi par email.")}</p>
-      </div>
+    <>
       <div className="grid gap-4 sm:grid-cols-2">
         {field("firstName", "Prénom", "text", undefined, "given-name")}
         {field("lastName", "Nom", "text", undefined, "family-name")}
@@ -1022,22 +1093,273 @@ function LeadForm({ token, onDone }: { token: string; onDone: (r: { firstName: s
         <input type="checkbox" checked={v.consentMarketing} onChange={set("consentMarketing")} className="mt-1 size-5 accent-[var(--color-primary)]" />
         <span className="text-sm text-ink">{fr("J'accepte de recevoir des conseils et les nouveautés MaelEnglish par email.")}</span>
       </label>
+    </>
+  );
+}
+
+const Privacy = () => (
+  <p className="text-xs text-muted-foreground">
+    {fr("Vos données restent confidentielles. Voir notre")}{" "}
+    <a href="/confidentialite" className="underline">
+      politique de confidentialité
+    </a>
+    .
+  </p>
+);
+
+function LeadForm({ token, onDone }: { token: string; onDone: (r: { firstName: string; overall: string }, email: string) => void }) {
+  const { v, setV, diagToken } = useLead();
+  const [error, setError] = useState<{ text: string; field?: string } | null>(null);
+  const [pending, start] = useTransition();
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    start(async () => {
+      const r = await leadAction(token, v, diagToken.current || undefined);
+      if (!r.ok) return setError({ text: r.error, field: r.field });
+      onDone(r, v.email);
+    });
+  };
+  return (
+    <form onSubmit={submit} className="grid gap-5 rounded-[2rem] border border-border bg-card p-6 sm:p-8" noValidate>
+      <div className="grid gap-1">
+        <h2 className="font-heading text-2xl font-extrabold text-brand-deep">{fr("Votre résultat est prêt. Où devons-nous l'envoyer ?")}</h2>
+        <p className="text-muted-foreground">{fr("Vous le verrez tout de suite à l'écran, et vous le recevrez aussi par email.")}</p>
+      </div>
+      <LeadFields v={v} setV={setV} bad={(f) => error?.field === f} />
       {error && (
         <p role="alert" className="font-semibold text-coral-dark">
           {error.text}
         </p>
       )}
       <button type="submit" disabled={pending} className={cn(BUTTON.coral, "w-full sm:w-fit")}>
+        {pending ? <Loader2 className="size-5 animate-spin" aria-hidden /> : null} Voir mon résultat <ArrowRight className="size-5" aria-hidden />
+      </button>
+      <Privacy />
+    </form>
+  );
+}
+
+// ── Free or Premium ─────────────────────────────────────────────────────────
+
+const FREE_PERKS = ["Grammaire, vocabulaire, écoute et prononciation (25 min)", "Votre niveau (A1 à C1) et votre score sur 100", "Le programme MaelEnglish adapté à votre niveau"];
+const PREMIUM_PERKS = [
+  "Tout le test gratuit",
+  "Une conversation de 3 minutes avec Anisha de Team Ish, et une lecture à voix haute",
+  "Votre niveau à l'oral et vos propres phrases corrigées",
+  "Une analyse détaillée : points forts, priorités, mots de votre métier",
+  "Votre feuille de route personnelle sur 3 mois, relue par un coach",
+];
+
+function Offers({ offer, pending, onFree, onPremium }: { offer: PremiumOfferView; pending: boolean; onFree: () => void; onPremium: () => void }) {
+  return (
+    <div className="grid gap-4 md:grid-cols-2">
+      <section className="grid content-start gap-4 rounded-[2rem] border border-border bg-card p-6">
+        <div className="grid gap-1">
+          <p className="text-sm font-bold tracking-wide text-primary uppercase">Gratuit</p>
+          <h2 className="font-heading text-2xl font-extrabold text-brand-deep">{fr("Votre niveau et votre score")}</h2>
+        </div>
+        <ul className="grid gap-2 text-ink">
+          {FREE_PERKS.map((x) => (
+            <li key={x} className="flex gap-2">
+              <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden /> {fr(x)}
+            </li>
+          ))}
+        </ul>
+        <button type="button" onClick={onFree} disabled={pending} className={cn(BUTTON.blue, "mt-auto w-full")}>
+          {pending ? <Loader2 className="size-5 animate-spin" aria-hidden /> : null} Commencer le test gratuit <ArrowRight className="size-5" aria-hidden />
+        </button>
+      </section>
+      <section className="relative grid content-start gap-4 overflow-clip rounded-[2rem] bg-gradient-to-br from-primary to-brand-deep p-6 text-white">
+        <span aria-hidden className="pointer-events-none absolute -top-16 -right-16 size-56 rounded-full bg-[radial-gradient(circle,rgb(255_87_87/0.3),transparent_70%)]" />
+        <div className="relative grid gap-1">
+          <p className="flex items-center gap-2 text-sm font-bold tracking-wide text-white/85 uppercase">
+            <Crown className="size-4" aria-hidden /> Premium
+          </p>
+          <h2 className="font-heading text-2xl font-extrabold">{fr("Le bilan complet, avec votre oral")}</h2>
+          {offer.priceFcfa > 0 && <p className="font-heading text-3xl font-extrabold">{fcfa(offer.priceFcfa)}</p>}
+        </div>
+        <ul className="relative grid gap-2">
+          {PREMIUM_PERKS.map((x) => (
+            <li key={x} className="flex gap-2">
+              <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-white" aria-hidden /> {fr(x)}
+            </li>
+          ))}
+        </ul>
+        <button type="button" onClick={onPremium} className="relative mt-auto inline-flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-white px-6 font-heading text-lg font-extrabold text-brand-deep shadow-[0_6px_0_0_rgb(0_0_0/0.25)] active:translate-y-1 active:shadow-none">
+          Choisir Premium <ArrowRight className="size-5" aria-hidden />
+        </button>
+      </section>
+    </div>
+  );
+}
+
+/** Premium: the details first (the result and the roadmap are emailed), then pay online or enter an access code. */
+function PremiumStart({ offer, staff, pendingToken, onBack, onOpened, onPay }: { offer: PremiumOfferView; staff: boolean; pendingToken?: string; onBack: () => void; onOpened: (token: string, st: AttemptState) => void; onPay: (token: string, url: string) => void }) {
+  const { v, setV } = useLead();
+  const [code, setCode] = useState("");
+  const [withCode, setWithCode] = useState(!offer.online);
+  const [error, setError] = useState<{ text: string; field?: string } | null>(null);
+  const [pending, start] = useTransition();
+  const go = (mode: "pay" | "code" | "staff") =>
+    start(async () => {
+      setError(null);
+      const q = new URLSearchParams(window.location.search);
+      const r = await startPremiumAction(v, { mode, code, token: pendingToken, utm: { source: q.get("utm_source") ?? "", medium: q.get("utm_medium") ?? "", campaign: q.get("utm_campaign") ?? "" } });
+      if (!r.ok) return setError({ text: r.error, field: r.field });
+      if (r.payUrl) return onPay(r.token, r.payUrl);
+      if (r.state) onOpened(r.token, r.state);
+    });
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        go(withCode ? "code" : "pay");
+      }}
+      className="grid gap-5 rounded-[2rem] border border-border bg-card p-6 sm:p-8"
+      noValidate
+    >
+      <div className="grid gap-1">
+        <p className="flex items-center gap-2 text-sm font-bold tracking-wide text-coral-dark uppercase">
+          <Crown className="size-4" aria-hidden /> Test de niveau Premium{offer.priceFcfa > 0 ? ` · ${fcfa(offer.priceFcfa)}` : ""}
+        </p>
+        <h2 className="font-heading text-2xl font-extrabold text-brand-deep">{fr("D'abord, faisons connaissance")}</h2>
+        <p className="text-muted-foreground">{fr("Votre résultat détaillé et votre feuille de route sur 3 mois vous seront envoyés à cette adresse.")}</p>
+      </div>
+      <LeadFields v={v} setV={setV} bad={(f) => error?.field === f} />
+      <fieldset className="grid gap-3 rounded-2xl bg-brand-soft/60 p-4">
+        <legend className="sr-only">Mode de paiement</legend>
+        {offer.online && (
+          <label className="flex items-start gap-3">
+            <input type="radio" name="how" checked={!withCode} onChange={() => setWithCode(false)} className="mt-1 size-5 accent-[var(--color-primary)]" />
+            <span>
+              <strong className="text-brand-deep">{fr(`Payer ${fcfa(offer.priceFcfa)} en ligne`)}</strong>
+              <span className="block text-sm text-muted-foreground">{fr("Orange Money, Moov Money, Wave ou carte bancaire. Le test s'ouvre dès que le paiement est confirmé.")}</span>
+            </span>
+          </label>
+        )}
+        <label className="flex items-start gap-3">
+          <input type="radio" name="how" checked={withCode} onChange={() => setWithCode(true)} className="mt-1 size-5 accent-[var(--color-primary)]" />
+          <span className="grid gap-2">
+            <strong className="text-brand-deep">{fr("J'ai un code d'accès")}</strong>
+            {withCode && (
+              <input value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="ABCD-EFGH" aria-label="Code d'accès" aria-invalid={error?.field === "code"} autoCapitalize="characters" className={cn(input, "max-w-xs font-mono tracking-widest")} />
+            )}
+            {!offer.online && <span className="text-sm text-muted-foreground">{fr("Le paiement en ligne n'est pas encore ouvert : demandez votre code à l'équipe sur WhatsApp.")}</span>}
+          </span>
+        </label>
+      </fieldset>
+      {error && (
+        <p role="alert" className="font-semibold text-coral-dark">
+          {error.text}
+        </p>
+      )}
+      <div className="flex flex-wrap items-center gap-3">
+        <button type="submit" disabled={pending} className={cn(BUTTON.coral, "w-full sm:w-fit")}>
+          {pending ? <Loader2 className="size-5 animate-spin" aria-hidden /> : withCode ? <KeyRound className="size-5" aria-hidden /> : null}
+          {withCode ? "Valider mon code" : `Payer ${fcfa(offer.priceFcfa)}`} <ArrowRight className="size-5" aria-hidden />
+        </button>
+        <button type="button" onClick={onBack} className="font-semibold text-muted-foreground underline">
+          Retour
+        </button>
+        {staff && (
+          <button type="button" onClick={() => go("staff")} disabled={pending} className="text-sm font-semibold text-primary underline">
+            Staff: try Premium without paying
+          </button>
+        )}
+      </div>
+      <Privacy />
+    </form>
+  );
+}
+
+/** A Premium test waiting for its payment (came back without paying, or the operator hasn't confirmed yet). */
+function PremiumPending({ token, offer, onOpened, onRestart }: { token: string; offer: PremiumOfferView; onOpened: (st: AttemptState) => void; onRestart: () => void }) {
+  const [code, setCode] = useState("");
+  const [error, setError] = useState("");
+  const [pending, start] = useTransition();
+  const check = () =>
+    start(async () => {
+      setError("");
+      const r = await loadPlacementAction(token);
+      if (!r.ok) return setError(r.error);
+      if (r.state.premium?.status === "unlocked") return onOpened(r.state);
+      setError("Le paiement n'est pas encore confirmé. Si vous l'avez validé sur votre téléphone, patientez une minute puis réessayez.");
+    });
+  const unlock = (mode: "pay" | "code") =>
+    start(async () => {
+      setError("");
+      const r = await unlockPremiumAction(token, { mode, code });
+      if (!r.ok) return setError(r.error);
+      if (r.payUrl) window.location.href = r.payUrl;
+      else if (r.state) onOpened(r.state);
+    });
+  return (
+    <section className="grid gap-5 rounded-[2rem] border border-border bg-card p-6 sm:p-8">
+      <div className="grid gap-1">
+        <p className="flex items-center gap-2 text-sm font-bold tracking-wide text-coral-dark uppercase">
+          <Crown className="size-4" aria-hidden /> Test de niveau Premium
+        </p>
+        <h2 className="font-heading text-2xl font-extrabold text-brand-deep">{fr("Votre test vous attend")}</h2>
+        <p className="text-muted-foreground">{fr("Il s'ouvre dès que votre paiement est confirmé, ou avec un code d'accès.")}</p>
+      </div>
+      <div className="flex flex-wrap gap-3">
+        <button type="button" onClick={check} disabled={pending} className={cn(BUTTON.blue, "h-12 px-5 text-base")}>
+          {pending ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <RotateCcw className="size-4" aria-hidden />} {fr("J'ai payé : vérifier")}
+        </button>
+        {offer.online && (
+          <button type="button" onClick={() => unlock("pay")} disabled={pending} className={cn(BUTTON.coral, "h-12 px-5 text-base")}>
+            {fr(`Payer ${fcfa(offer.priceFcfa)}`)}
+          </button>
+        )}
+      </div>
+      <form
+        className="flex flex-wrap items-end gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          unlock("code");
+        }}
+      >
+        <label className="grid gap-1.5">
+          <span className="font-semibold text-brand-deep">{fr("Code d'accès")}</span>
+          <input value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="ABCD-EFGH" autoCapitalize="characters" className={cn(input, "w-56 font-mono tracking-widest")} />
+        </label>
+        <button type="submit" disabled={pending || code.length < 6} className={cn(BUTTON.blue, "h-12 px-5 text-base")}>
+          <KeyRound className="size-4" aria-hidden /> Valider
+        </button>
+      </form>
+      {error && (
+        <p role="alert" className="font-semibold text-coral-dark">
+          {error}
+        </p>
+      )}
+      <button type="button" onClick={onRestart} className="w-fit text-sm font-semibold text-muted-foreground underline">
+        {fr("Passer plutôt le test gratuit")}
+      </button>
+    </section>
+  );
+}
+
+/** Premium: the written part is over (the details were given before paying) → the speaking part. */
+function WrittenDone({ token, firstName, onDone }: { token: string; firstName: string; onDone: (r: { call: { available: boolean; reason: string; partnerName: string } }) => void }) {
+  const [error, setError] = useState("");
+  const [pending, start] = useTransition();
+  const next = () =>
+    start(async () => {
+      setError("");
+      const r = await leadAction(token, {});
+      if (!r.ok) return setError(r.error);
+      onDone(r);
+    });
+  return (
+    <section className="grid gap-4 rounded-[2rem] border border-border bg-card p-6 text-center sm:p-8">
+      <CheckCircle2 className="mx-auto size-10 text-primary" aria-hidden />
+      <h2 className="font-heading text-2xl font-extrabold text-brand-deep">{fr(`Bravo ${firstName} : la partie écrite est terminée !`)}</h2>
+      <p className="text-muted-foreground">{fr("Place maintenant à votre oral.")}</p>
+      {error && <p className="font-semibold text-coral-dark">{error}</p>}
+      <button type="button" onClick={next} disabled={pending} className={cn(BUTTON.coral, "mx-auto w-fit")}>
         {pending ? <Loader2 className="size-5 animate-spin" aria-hidden /> : null} Continuer <ArrowRight className="size-5" aria-hidden />
       </button>
-      <p className="text-xs text-muted-foreground">
-        {fr("Vos données restent confidentielles. Voir notre")}{" "}
-        <a href="/confidentialite" className="underline">
-          politique de confidentialité
-        </a>
-        .
-      </p>
-    </form>
+    </section>
   );
 }
 
@@ -1060,8 +1382,8 @@ function SpeakingIntro({ firstName, call, token, readDone, onCall, onRead, onCal
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/images/anisha-card-480.webp" alt={`${partner}, de Team Ish`} width={160} height={160} className="size-32 rounded-3xl object-cover ring-4 ring-white/30 sm:size-40" />
         <div className="grid gap-2">
-          <h2 className="font-heading text-3xl font-extrabold">{fr("Bonus : mesurez aussi votre oral")}</h2>
-          <p className="text-white/90">{fr(`Facultatif, 5 minutes. C'est la partie qui compte le plus au travail : votre niveau à l'oral, et vos propres phrases corrigées dans votre résultat.`)}</p>
+          <h2 className="font-heading text-3xl font-extrabold">{fr("Premium : place à votre oral")}</h2>
+          <p className="text-white/90">{fr(`5 minutes. C'est la partie qui compte le plus au travail : votre niveau à l'oral, vos propres phrases corrigées, et la base de votre feuille de route sur 3 mois.`)}</p>
         </div>
       </div>
       <ol className="grid gap-3">

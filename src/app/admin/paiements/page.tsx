@@ -15,7 +15,7 @@ import { recheckPaymentAction, saveMinutePacksAction } from "./actions";
 
 export const metadata: Metadata = { title: "Payments" };
 
-const KIND: Record<string, string> = { course: "Course", story: "Story Mode", minutes: "AI minutes" };
+const KIND: Record<string, string> = { course: "Course", story: "Story Mode", minutes: "AI minutes", placement: "Placement test" };
 const STATUS_TONE = { paid: "blue", pending: "amber", failed: "red", cancelled: "grey" } as const;
 
 async function Payments({ searchParams }: { searchParams: Promise<{ status?: string; q?: string }> }) {
@@ -25,7 +25,7 @@ async function Payments({ searchParams }: { searchParams: Promise<{ status?: str
   const sp = await searchParams;
   const status = ["paid", "pending", "failed"].includes(sp.status ?? "") ? sp.status : undefined;
   const [{ rows, totals }, packs] = await Promise.all([listPayments({ status, q: sp.q?.slice(0, 60) }), minutePacks()]);
-  const users = await User.find({ _id: { $in: rows.map((r) => r.userId) } }).select("name surname username").lean();
+  const users = await User.find({ _id: { $in: rows.flatMap((r) => (r.userId ? [r.userId] : [])) } }).select("name surname username").lean();
   const who = (id: unknown) => users.find((u) => String(u._id) === String(id));
   const provider = paymentProvider();
   const monthTotal = totals.reduce((n, t) => n + t.amount, 0);
@@ -33,13 +33,13 @@ async function Payments({ searchParams }: { searchParams: Promise<{ status?: str
 
   return (
     <div className="grid max-w-6xl gap-5">
-      <PageHeader title="Payments" subtitle="Online payments by learners (CinetPay: Orange Money, Moov Money, cards). Access is given automatically once the operator confirms." />
-      <div className="grid gap-3 sm:grid-cols-4">
+      <PageHeader title="Payments" subtitle="Online payments by learners, and by visitors for the Premium placement test (CinetPay: Orange Money, Moov Money, cards). Access is given automatically once the operator confirms." />
+      <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-5">
         <div className="rounded-2xl bg-gradient-to-br from-brand-deep to-primary p-4 text-white">
           <p className="text-xs font-bold tracking-wide text-white/75 uppercase">This month</p>
           <p className="font-heading text-2xl font-extrabold">{fcfa(monthTotal)}</p>
         </div>
-        {(["course", "story", "minutes"] as const).map((k) => {
+        {(["course", "story", "minutes", "placement"] as const).map((k) => {
           const t = totals.find((x) => x._id === k);
           return (
             <div key={k} className="rounded-2xl border-2 border-border bg-card p-4">
@@ -90,7 +90,7 @@ async function Payments({ searchParams }: { searchParams: Promise<{ status?: str
                   return (
                     <tr key={String(p._id)}>
                       <td className="py-2 whitespace-nowrap">{new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: process.env.APP_TZ || "Africa/Ouagadougou" }).format(p.createdAt)}</td>
-                      <td>{u ? <Link href={`/admin/utilisateurs/${u._id}`} className="font-semibold text-primary hover:underline">{`${u.name} ${u.surname ?? ""}`.trim()}</Link> : "—"}</td>
+                      <td>{u ? <Link href={`/admin/utilisateurs/${u._id}`} className="font-semibold text-primary hover:underline">{`${u.name} ${u.surname ?? ""}`.trim()}</Link> : p.guest?.name ? <span title={p.guest.email ?? ""}>{p.guest.name} <span className="text-xs text-muted-foreground">(visitor)</span></span> : "—"}</td>
                       <td>
                         <span className="text-xs text-muted-foreground">{KIND[p.kind]} · </span>
                         {p.label}

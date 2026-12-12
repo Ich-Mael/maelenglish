@@ -1,46 +1,34 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import Link from "next/link";
 import { connection } from "next/server";
 import { Clock, Headphones, MessagesSquare, SpellCheck } from "lucide-react";
 import { FeatureGate } from "@/components/features/feature-gate";
 import { Container, Pill } from "@/components/site/ui";
 import { fr } from "@/lib/diagnostic/questions";
-import { isLaunched } from "@/lib/features";
-import { getCurrentUser } from "@/lib/auth/dal";
-import { placementReady } from "@/lib/placement/audio";
-import { PlacementApp } from "./placement-app";
+import { premiumOffer } from "@/lib/placement/premium";
+import { StartLinks } from "./start-links";
 
 export const metadata: Metadata = {
   title: "Test de niveau d'anglais professionnel gratuit",
-  description: "En 25 minutes, découvrez votre niveau d'anglais professionnel (A1 à C1) : grammaire, vocabulaire, écoute, puis une courte conversation avec Team Ish pour mesurer votre oral.",
+  description: "Gratuit, en 25 minutes : votre niveau d'anglais professionnel (A1 à C1) en grammaire, vocabulaire et écoute. En Premium : une conversation avec Team Ish, une analyse détaillée et votre feuille de route sur 3 mois.",
   alternates: { canonical: "/test-de-niveau" },
 };
 
 const PROMISES = [
   { icon: SpellCheck, title: "Grammaire et vocabulaire", text: "30 questions du monde du travail, de A1 à C1." },
   { icon: Headphones, title: "Écoute et prononciation", text: "5 audios avec des accents variés (Ghana, Nigeria, international)." },
-  { icon: MessagesSquare, title: "Votre oral avec Team Ish", text: "Une conversation de 3 minutes, à votre niveau, et vos propres phrases corrigées." },
+  { icon: MessagesSquare, title: "Premium : votre oral et votre plan", text: "Une conversation de 3 minutes avec Team Ish, vos phrases corrigées et une feuille de route sur 3 mois relue par un coach." },
 ];
 
-async function App() {
+async function Start() {
   await connection();
-  const [ready, diagnosticOn, me] = await Promise.all([placementReady(), isLaunched("diagnostic"), getCurrentUser()]);
-  if (!ready.ready)
-    return (
-      <div className="grid gap-2 rounded-[2rem] border border-border bg-card p-6">
-        <p className="font-heading text-xl font-extrabold text-brand-deep">{fr("Le test de niveau arrive très bientôt.")}</p>
-        {me?.isStaff && (
-          <p className="text-sm text-muted-foreground">
-            Staff: audio missing ({ready.missing.join(", ")}).{" "}
-            <Link href="/admin/test-de-niveau/reglages" className="font-semibold text-primary underline">
-              Generate it
-            </Link>
-          </p>
-        )}
-      </div>
-    );
-  return <PlacementApp diagnosticOn={diagnosticOn} />;
+  const offer = await premiumOffer();
+  return (
+    <div className="grid gap-4 rounded-[2rem] border border-border bg-card p-6 sm:p-8">
+      <StartLinks premiumLabel={`Premium · ${offer.priceFcfa > 0 ? `${offer.priceFcfa.toLocaleString("fr-FR")} FCFA` : "avec un code"}`} />
+      <p className="text-sm text-muted-foreground">{fr("Gratuit : votre niveau et votre score. Premium : en plus, une conversation avec Team Ish, une analyse détaillée et votre feuille de route sur 3 mois. Le test s'ouvre en plein écran ; vous choisissez la version au début.")}</p>
+    </div>
+  );
 }
 
 /** Placement test (owner spec PLACEMENT_TEST_SPEC.md, decisions 2026-12-08): public, no account. */
@@ -52,14 +40,14 @@ export default function PlacementPage() {
         <Container className="grid items-start gap-10 lg:grid-cols-[1fr_0.5fr]">
           <div className="grid gap-6">
             <div className="grid gap-3">
-              <Pill>Test de niveau gratuit · 25 minutes</Pill>
+              <Pill>Test de niveau · gratuit ou Premium · 25 minutes</Pill>
               <h1 className="font-heading text-4xl leading-[1.05] font-extrabold text-brand-deep sm:text-5xl">
                 {fr("Quel est votre niveau d'anglais")} <span className="text-coral">professionnel</span> ?
               </h1>
               <p className="max-w-2xl text-lg text-ink/75">{fr("Découvrez votre niveau (A1 à C1), vos points forts et vos priorités, avec le programme MaelEnglish fait pour vous.")}</p>
             </div>
-            <Suspense fallback={<div className="h-64 animate-pulse rounded-[2rem] bg-white" />}>
-              <App />
+            <Suspense fallback={<div className="h-40 animate-pulse rounded-[2rem] bg-white" />}>
+              <Start />
             </Suspense>
           </div>
           <aside className="no-print grid gap-4 lg:sticky lg:top-24">

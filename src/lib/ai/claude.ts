@@ -2,7 +2,7 @@ import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import * as z from "zod/v4";
-import type { DailyWord, GapPracticeInput, GapPracticeText, GoalExpression, SentenceCheck, DiagnosticReportInput, ConversationTurn, Debrief, DrillGrade, DrillGradeInput, FeedbackService, HelpSuggestion, LlmUsage, Persona, RolePlayBrief, WordTranslation, WordTranslationInput, WritingCorrection, WritingCorrectionInput } from "./types";
+import type { PlacementRoadmapInput, DailyWord, GapPracticeInput, GapPracticeText, GoalExpression, SentenceCheck, DiagnosticReportInput, ConversationTurn, Debrief, DrillGrade, DrillGradeInput, FeedbackService, HelpSuggestion, LlmUsage, Persona, RolePlayBrief, WordTranslation, WordTranslationInput, WritingCorrection, WritingCorrectionInput } from "./types";
 
 /*
  * Claude feedback (DECISIONS.md: Claude for feedback): writing correction for the Lab « writing
@@ -259,6 +259,26 @@ export class ClaudeFeedbackService implements FeedbackService {
     if (response.stop_reason === "refusal" || !response.parsed_output) throw new Error("Diagnostic report: no valid output.");
     const cost = model.includes("haiku") ? costMicros(response.usage.input_tokens, response.usage.output_tokens) : sonnetCost(response.usage.input_tokens, response.usage.output_tokens);
     return { report: response.parsed_output, usage: { inputTokens: response.usage.input_tokens, outputTokens: response.usage.output_tokens, costMicros: cost, provider: `anthropic:${model}` } };
+  }
+
+  /** Premium placement test roadmap: same model as the diagnostic (ANTHROPIC_MODEL, default Claude Sonnet 5.5), 45 s. */
+  async placementRoadmap(input: PlacementRoadmapInput): Promise<{ plan: unknown; usage: LlmUsage }> {
+    const model = process.env.ANTHROPIC_MODEL || CLAUDE_DEBRIEF_MODEL;
+    const { RoadmapSchema } = await import("@/lib/placement/roadmap-types");
+    const { ROADMAP_SYSTEM, roadmapPrompt } = await import("@/lib/placement/roadmap-prompt");
+    const response = await this.client.messages.parse(
+      {
+        model,
+        max_tokens: 8000,
+        output_config: { effort: "low", format: zodOutputFormat(RoadmapSchema) },
+        system: ROADMAP_SYSTEM,
+        messages: [{ role: "user", content: roadmapPrompt(input) }],
+      },
+      { timeout: 45_000, maxRetries: 0 },
+    );
+    if (response.stop_reason === "refusal" || !response.parsed_output) throw new Error("Placement roadmap: no valid output.");
+    const cost = model.includes("haiku") ? costMicros(response.usage.input_tokens, response.usage.output_tokens) : sonnetCost(response.usage.input_tokens, response.usage.output_tokens);
+    return { plan: response.parsed_output, usage: { inputTokens: response.usage.input_tokens, outputTokens: response.usage.output_tokens, costMicros: cost, provider: `anthropic:${model}` } };
   }
 
   async dailyVocabulary(input: { profession: string; count: number; avoid: string[] }): Promise<{ words: DailyWord[]; usage: LlmUsage }> {

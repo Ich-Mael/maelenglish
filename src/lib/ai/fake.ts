@@ -1,4 +1,4 @@
-import type { DailyWord, GapPracticeInput, GapPracticeText, GoalExpression, SentenceCheck, DiagnosticReportInput, ConversationAgentSpec, ConversationEngine, ConversationTurn, Debrief, FinishedConversation, HelpSuggestion, Persona, RolePlayBrief, Voice, AudioInput, DrillGrade, DrillGradeInput, FeedbackService, LlmUsage, WordTranslation, WordTranslationInput, WritingCorrection, WritingCorrectionInput, PronunciationResult, PronunciationService, SpeechService, SynthesizedAudio, Transcript, TtsService } from "./types";
+import type { PlacementRoadmapInput, DailyWord, GapPracticeInput, GapPracticeText, GoalExpression, SentenceCheck, DiagnosticReportInput, ConversationAgentSpec, ConversationEngine, ConversationTurn, Debrief, FinishedConversation, HelpSuggestion, Persona, RolePlayBrief, Voice, AudioInput, DrillGrade, DrillGradeInput, FeedbackService, LlmUsage, WordTranslation, WordTranslationInput, WritingCorrection, WritingCorrectionInput, PronunciationResult, PronunciationService, SpeechService, SynthesizedAudio, Transcript, TtsService } from "./types";
 import { normalizeEnglish, words } from "./text";
 
 /*
@@ -131,6 +131,21 @@ export class FakeFeedbackService implements FeedbackService {
         betterWays: learner.slice(0, 3).map((t) => ({ original: t.text, improved: t.text, why: "Déjà correct." })),
         phrasesToReuse: input.brief.targetPhrases.slice(0, 3),
         maelTip: "Préparez trois phrases clés avant chaque réunion.",
+      },
+      usage: { inputTokens: 0, outputTokens: 0, costMicros: 0, provider: "fake" },
+    };
+  }
+
+  /** Deterministic: 3 months × 4 weeks naming the first name and the first priority. */
+  async placementRoadmap(input: PlacementRoadmapInput): Promise<{ plan: unknown; usage: LlmUsage }> {
+    const focus = input.priorities[0]?.title ?? "Progresser";
+    return {
+      plan: {
+        summary: `${input.firstName}, voici votre feuille de route (${input.level}).`,
+        months: [1, 2, 3].map((m) => ({ title: `Mois ${m}`, goal: `Objectif du mois ${m}.`, weeks: [1, 2, 3, 4].map((w) => ({ focus: `${focus} · semaine ${w}`, tasks: ["Tâche 1", "Tâche 2"] })) })),
+        dailyHabits: ["10 minutes d'écoute"],
+        checkpoints: ["Point 1", "Point 2", "Point 3"],
+        coachNote: "Courage !",
       },
       usage: { inputTokens: 0, outputTokens: 0, costMicros: 0, provider: "fake" },
     };

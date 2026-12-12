@@ -3,18 +3,22 @@ import { defineModel } from "./define";
 
 /*
  * Online payments (owner decisions 2026-11-24): CinetPay (Orange Money, Moov Money, cards), one-time
- * prices, signed-in learners only, for a course, a Story Mode season or a pack of AI minutes. The
+ * prices, signed-in learners for a course, a Story Mode season or a pack of AI minutes — and visitors
+ * without an account for the Premium placement test (`kind` placement, `guest`, owner 2026-12-12). The
  * amount is always set by the server from the item's price; access is given once, after the
  * provider confirms the payment (`fulfilledAt`).
  */
-export const PAYMENT_KINDS = ["course", "story", "minutes"] as const;
+export const PAYMENT_KINDS = ["course", "story", "minutes", "placement"] as const;
 export type PaymentKind = (typeof PAYMENT_KINDS)[number];
 
 const paymentSchema = new Schema(
   {
-    userId: { type: Schema.Types.ObjectId, ref: "User", required: true },
+    /** The learner; null for a visitor's payment (placement test: see `guest`). */
+    userId: { type: Schema.Types.ObjectId, ref: "User", default: null },
     kind: { type: String, enum: PAYMENT_KINDS, required: true },
-    /** courseId, season slug, or minute pack id. */
+    /** A visitor without an account (Premium placement test): name, email and phone from the test. */
+    guest: { type: { name: String, email: String, phone: String }, default: null, _id: false },
+    /** courseId, season slug, minute pack id, or placement attempt id. */
     itemId: { type: String, required: true },
     label: { type: String, required: true },
     amount: { type: Number, required: true, min: 1 },

@@ -1,12 +1,13 @@
 import { randomBytes } from "node:crypto";
 import { Types } from "mongoose";
-import { AiTopUp, AppSettings, Course, Enrollment, Payment, StoryEntitlement, StorySeason, User, accessState, type PaymentDoc, type PaymentKind } from "@/models";
+import { AiTopUp, AppSettings, Course, Enrollment, Payment, PlacementAttempt, StoryEntitlement, StorySeason, User, accessState, type PaymentDoc, type PaymentKind } from "@/models";
 import { CinetPayProvider, SimulatedProvider, isCinetPayConfigured, type PaymentProvider } from "./provider";
 
 /*
  * Online payments (owner decisions 2026-11-24). Framework-free (tests/payments.test.ts).
- * - Only signed-in learners pay; one-time prices: a course (`Course.price`, published), a Story
- *   Mode season (`StorySeason.priceFcfa`, published) or a pack of AI minutes (`AppSettings.minutePacks`).
+ * - Signed-in learners pay one-time prices for a course (`Course.price`, published), a Story
+ *   Mode season (`StorySeason.priceFcfa`, published) or a pack of AI minutes (`AppSettings.minutePacks`);
+ *   visitors pay the Premium placement test (`startGuestCheckout`, price from the placement settings).
  * - The amount always comes from the server. Access is given by `confirmPayment`, only after the
  *   provider's server-side check says « paid » with the same amount — and only once (`fulfilledAt`).
  */
@@ -116,20 +117,65 @@ export async function startCheckout(userId: string, kind: PaymentKind, itemId: s
   }
 }
 
+/**
+ * A visitor without an account (Premium placement test). The caller sets the item, its server price
+ * and the visitor's details; the rest is the same as `startCheckout` (amount checked on confirmation).
+ */
+export async function startGuestCheckout(
+  input: { kind: "placement"; itemId: string; label: string; amount: number; guest: { name: string; surname: string; email: string; phone: string } },
+  urls: { notifyUrl: string; returnUrl: (tx: string) => string; simulationPath?: (tx: string) => string },
+  now = new Date(),
+) {
+  const provider = paymentProvider();
+  if (!provider) throw new PaymentError("Le paiement en ligne n'est pas encore disponible : écrivez-nous sur WhatsApp, ou utilisez un code d'accès.");
+  const amount = amountOf(input.amount);
+  if (amount < 100) throw new PaymentError("Le paiement en ligne n'est pas disponible pour le moment.");
+  if ((await Payment.countDocuments({ kind: input.kind, itemId: input.itemId, status: "pending", createdAt: { $gt: new Date(now.getTime() - 3600_000) } })) >= 5) throw new PaymentError("Trop de paiements commencés : réessayez dans une heure.");
+  const transactionId = newTransactionId();
+  const g = input.guest;
+  const p = await Payment.create({ userId: null, guest: { name: `${g.name} ${g.surname}`.trim(), email: g.email, phone: g.phone }, kind: input.kind, itemId: input.itemId, label: input.label, amount, transactionId, provider: provider.name });
+  try {
+    const r = await provider.init({
+      transactionId,
+      amount,
+      description: `MaelEnglish ${input.label}`,
+      notifyUrl: urls.notifyUrl,
+      returnUrl: urls.returnUrl(transactionId),
+      customer: { id: input.itemId, name: g.name, surname: g.surname, email: g.email, phone: g.phone.replace(/^\+/, "") },
+      simulationPath: urls.simulationPath?.(transactionId),
+    });
+    await Payment.updateOne({ _id: p._id }, { $set: { paymentUrl: r.paymentUrl, providerRef: r.token } });
+    return { transactionId, paymentUrl: r.paymentUrl };
+  } catch (e) {
+    await Payment.updateOne({ _id: p._id }, { $set: { status: "failed", error: (e as Error).message.slice(0, 300) } });
+    console.error("[payments] guest init", e);
+    throw new PaymentError("La page de paiement n'a pas pu s'ouvrir : réessayez dans un instant.");
+  }
+}
+
 /** Gives what was bought. Idempotent: claims `fulfilledAt` first. */
 async function fulfill(p: PaymentDoc, now: Date) {
+  // A learner's purchase needs its account (only the placement test is sold to visitors).
+  const userId = p.userId;
+  if (p.kind !== "placement" && !userId) {
+    console.error("[payments] no account for", p.transactionId);
+    return false;
+  }
   const claimed = await Payment.findOneAndUpdate({ _id: p._id, status: "paid", fulfilledAt: null }, { $set: { fulfilledAt: now } }, { returnDocument: "after" }).lean();
   if (!claimed) return false;
   if (p.kind === "course") {
     const course = await Course.findById(p.itemId).select("endDate").lean();
     // Access from today until the course's end date (open when it's past or unset).
     const end = course?.endDate && course.endDate > now ? course.endDate : null;
-    await Enrollment.updateOne({ userId: p.userId, courseId: new Types.ObjectId(p.itemId) }, { $set: { status: "active", startDate: now, endDate: end, suspendedReason: "" } }, { upsert: true });
+    await Enrollment.updateOne({ userId: userId!, courseId: new Types.ObjectId(p.itemId) }, { $set: { status: "active", startDate: now, endDate: end, suspendedReason: "" } }, { upsert: true });
+  } else if (p.kind === "placement") {
+    // The Premium placement test opens (the attempt was created with the lead before paying).
+    await PlacementAttempt.updateOne({ _id: p.itemId, tier: "premium" }, { $set: { "premium.status": "unlocked", "premium.via": "payment", "premium.paymentId": p._id, "premium.priceFcfa": p.amount, "premium.unlockedAt": now } });
   } else if (p.kind === "story") {
-    await StoryEntitlement.updateOne({ userId: p.userId, storyId: p.itemId }, { $set: { source: "purchase", startsAt: now, expiresAt: null } }, { upsert: true });
+    await StoryEntitlement.updateOne({ userId: userId!, storyId: p.itemId }, { $set: { source: "purchase", startsAt: now, expiresAt: null } }, { upsert: true });
   } else {
     const seconds = Math.max(0, (p.minutes ?? 0) * 60);
-    await AiTopUp.create({ userId: p.userId, paymentId: p._id, seconds, secondsLeft: seconds, expiresAt: new Date(now.getTime() + TOP_UP_DAYS * DAY) });
+    await AiTopUp.create({ userId: userId!, paymentId: p._id, seconds, secondsLeft: seconds, expiresAt: new Date(now.getTime() + TOP_UP_DAYS * DAY) });
   }
   return true;
 }
@@ -168,6 +214,7 @@ export async function confirmPayment(transactionId: string, now = new Date()): P
 
 /** Where the learner goes after paying. */
 export function itemHref(p: Pick<PaymentDoc, "kind" | "itemId">) {
+  if (p.kind === "placement") return "/test-de-niveau/passer?reprendre=1";
   return p.kind === "course" ? `/apprendre/${p.itemId}` : p.kind === "story" ? `/histoire/${p.itemId}` : "/partenaire";
 }
 

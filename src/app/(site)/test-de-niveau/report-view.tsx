@@ -2,12 +2,13 @@
 
 import { useRef, useState, useTransition } from "react";
 import Link from "next/link";
-import { ArrowRight, BriefcaseBusiness, CalendarCheck, CheckCircle2, Heart, Loader2, Mail, MessagesSquare, Printer, RotateCcw, Share2, Sparkles, Target, Volume2 } from "lucide-react";
+import { ArrowRight, BriefcaseBusiness, CalendarCheck, CheckCircle2, Crown, Heart, Hourglass, Loader2, Mail, Map as MapIcon, MessagesSquare, Printer, RotateCcw, Share2, Sparkles, Target, Volume2 } from "lucide-react";
 import { BUTTON, WhatsAppButton } from "@/components/site/ui";
 import { fr } from "@/lib/diagnostic/questions";
 import { COUNTRIES } from "@/lib/countries";
 import { WHATSAPP_NUMBER } from "@/lib/catalog";
 import type { PlacementReportView } from "@/lib/placement/report";
+import type { RoadmapPlan } from "@/lib/placement/roadmap-types";
 import { requestAccessAction } from "./actions";
 import { cn } from "cn";
 
@@ -16,8 +17,11 @@ import { cn } from "cn";
  * and score, skill bars Pré-A1 → C1 (labels always written, not colour only), the Team Ish call
  * (speaking level, the person's own sentences corrected), strengths, priorities, perception, the
  * recommended Essentials programme, today's words for their job, « Demander mon accès » (a sign-up
- * request with the result), share, print. French (public site).
+ * request with the result), share, print. French (public site). The free test (owner decision
+ * 2026-12-12) shows the level, score and bars with the Premium offer; Premium adds the rest and the
+ * 3-month roadmap once a coach has published it.
  */
+const fcfa = (n: number) => `${new Intl.NumberFormat("fr-FR").format(n).replace(/[  ]/g, " ")} FCFA`;
 
 const SCALE = ["Pré-A1", "A1", "A2", "B1", "B2", "C1"];
 const WHATSAPP = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent("Bonjour Coach Ish, je viens de passer le test de niveau MaelEnglish et j'aimerais en parler.")}`;
@@ -122,7 +126,7 @@ export function PlacementReport({ report: r, emailedTo, token, diagnosticOn, onR
         {sp.state !== "auto" && (
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-semibold text-brand-deep">Expression orale</span>
-            <span className="text-sm text-muted-foreground">{sp.state === "too_short" ? fr("Conversation trop courte pour être analysée") : "Non passée"}</span>
+            <span className="text-sm text-muted-foreground">{r.tier === "free" ? fr("Mesurée dans le test Premium") : sp.state === "too_short" ? fr("Conversation trop courte pour être analysée") : "Non passée"}</span>
           </div>
         )}
         {sp.coach && (
@@ -174,6 +178,20 @@ export function PlacementReport({ report: r, emailedTo, token, diagnosticOn, onR
         </section>
       )}
 
+      {r.tier === "free" && r.premiumPrice !== null && <PremiumUpsell price={r.premiumPrice} />}
+
+      {r.roadmap && <Roadmap plan={r.roadmap} />}
+      {r.roadmapPending && (
+        <section className="flex gap-4 rounded-[2rem] border-2 border-coral bg-white p-6 sm:p-8">
+          <Hourglass className="mt-1 size-6 shrink-0 text-coral" aria-hidden />
+          <div className="grid gap-1">
+            <h2 className="font-heading text-xl font-extrabold text-brand-deep">{fr("Votre feuille de route sur 3 mois est en préparation")}</h2>
+            <p className="text-ink/80">{fr("Votre coach la prépare à partir de vos résultats et de votre conversation, puis vous l'envoie par email (sous 48 h ouvrées). Elle apparaîtra aussi sur cette page.")}</p>
+          </div>
+        </section>
+      )}
+
+      {r.strengths.length > 0 && (
       <section className="grid gap-3 rounded-[2rem] border border-border bg-card p-6 sm:p-8">
         <h2 className="flex items-center gap-2 font-heading text-xl font-extrabold text-brand-deep">
           <Heart className="size-5 text-coral" aria-hidden /> Vos points forts
@@ -186,7 +204,9 @@ export function PlacementReport({ report: r, emailedTo, token, diagnosticOn, onR
           ))}
         </ul>
       </section>
+      )}
 
+      {r.priorities.length > 0 && (
       <section className="grid gap-4 rounded-[2rem] border border-border bg-card p-6 sm:p-8">
         <h2 className="flex items-center gap-2 font-heading text-xl font-extrabold text-brand-deep">
           <Target className="size-5 text-coral" aria-hidden /> Vos priorités
@@ -207,6 +227,7 @@ export function PlacementReport({ report: r, emailedTo, token, diagnosticOn, onR
           ))}
         </ol>
       </section>
+      )}
 
       {r.perception && <p className="rounded-[2rem] border-2 border-primary/20 bg-white p-6 text-ink">{fr(r.perception)}</p>}
 
@@ -309,6 +330,103 @@ export function PlacementReport({ report: r, emailedTo, token, diagnosticOn, onR
         )}
       </div>
     </article>
+  );
+}
+
+/** Free result: what the Premium test adds, and its link (a new test, chosen at the start). */
+function PremiumUpsell({ price }: { price: number }) {
+  return (
+    <section className="no-print relative grid gap-4 overflow-clip rounded-[2rem] bg-gradient-to-br from-primary to-brand-deep p-6 text-white sm:p-8">
+      <span aria-hidden className="pointer-events-none absolute -top-16 -right-16 size-56 rounded-full bg-[radial-gradient(circle,rgb(255_87_87/0.3),transparent_70%)]" />
+      <p className="relative flex items-center gap-2 text-sm font-bold tracking-wide text-white/85 uppercase">
+        <Crown className="size-4" aria-hidden /> Test de niveau Premium{price > 0 ? ` · ${fcfa(price)}` : ""}
+      </p>
+      <h2 className="relative font-heading text-2xl font-extrabold">{fr("Allez plus loin : votre oral et votre plan sur 3 mois")}</h2>
+      <ul className="relative grid gap-2">
+        {["Une conversation de 3 minutes avec Anisha de Team Ish, et vos phrases corrigées", "Une analyse détaillée : points forts, priorités, mots de votre métier", "Votre feuille de route personnelle sur 3 mois, relue par un coach"].map((x) => (
+          <li key={x} className="flex gap-2">
+            <CheckCircle2 className="mt-0.5 size-5 shrink-0" aria-hidden /> {fr(x)}
+          </li>
+        ))}
+      </ul>
+      <Link href="/test-de-niveau/passer?offre=premium" className="relative inline-flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-white px-6 font-heading text-lg font-extrabold text-brand-deep shadow-[0_6px_0_0_rgb(0_0_0/0.25)] active:translate-y-1 active:shadow-none sm:w-fit">
+        Passer le test Premium <ArrowRight className="size-5" aria-hidden />
+      </Link>
+    </section>
+  );
+}
+
+/** The 3-month roadmap (Premium, published by a coach): one card per month, its 4 weeks, habits and checks. */
+function Roadmap({ plan }: { plan: RoadmapPlan }) {
+  return (
+    <section className="grid gap-5 rounded-[2rem] border-2 border-coral bg-white p-6 sm:p-8">
+      <div className="grid gap-2">
+        <p className="flex items-center gap-2 text-xs font-bold tracking-wide text-coral-dark uppercase">
+          <MapIcon className="size-4" aria-hidden /> Votre feuille de route · 3 mois
+        </p>
+        {plan.summary && <p className="text-lg text-ink">{fr(plan.summary)}</p>}
+      </div>
+      <ol className="grid gap-4">
+        {plan.months.map((m, i) => (
+          <li key={i} className="grid gap-3 rounded-2xl bg-brand-soft/60 p-4 sm:p-5">
+            <div className="flex gap-3">
+              <Badge n={i + 1} />
+              <div className="grid gap-0.5">
+                <h3 className="font-heading text-lg font-extrabold text-brand-deep">{fr(m.title)}</h3>
+                {m.goal && <p className="text-sm text-primary">{fr(m.goal)}</p>}
+              </div>
+            </div>
+            <ol className="grid gap-2 sm:grid-cols-2">
+              {m.weeks.map((w, k) => (
+                <li key={k} className="grid content-start gap-1 rounded-xl bg-white p-3">
+                  <p className="text-xs font-bold tracking-wide text-muted-foreground uppercase">
+                    Semaine {i * 4 + k + 1}
+                  </p>
+                  {w.focus && <p className="font-semibold text-brand-deep">{fr(w.focus)}</p>}
+                  <ul className="grid gap-1 text-sm text-ink/85">
+                    {w.tasks.map((t, j) => (
+                      <li key={j} className="flex gap-1.5">
+                        <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden /> {fr(t)}
+                      </li>
+                    ))}
+                  </ul>
+                </li>
+              ))}
+            </ol>
+          </li>
+        ))}
+      </ol>
+      {plan.dailyHabits.length > 0 && (
+        <div className="grid gap-2">
+          <h3 className="font-heading text-lg font-extrabold text-brand-deep">{fr("Vos habitudes de chaque jour")}</h3>
+          <ul className="grid gap-1.5">
+            {plan.dailyHabits.map((h, i) => (
+              <li key={i} className="flex gap-2 text-ink">
+                <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden /> {fr(h)}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {plan.checkpoints.length > 0 && (
+        <div className="grid gap-2">
+          <h3 className="font-heading text-lg font-extrabold text-brand-deep">{fr("Comment savoir que vous progressez")}</h3>
+          <ul className="grid gap-1.5">
+            {plan.checkpoints.map((c, i) => (
+              <li key={i} className="flex gap-2 text-ink">
+                <Target className="mt-0.5 size-5 shrink-0 text-coral" aria-hidden /> {fr(c)}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {plan.coachNote && (
+        <p className="rounded-2xl border-2 border-coral/40 bg-white p-4 text-ink">
+          <strong className="text-coral-dark">{fr("Le mot de votre coach : ")}</strong>
+          {fr(plan.coachNote)}
+        </p>
+      )}
+    </section>
   );
 }
 

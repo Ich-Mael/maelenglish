@@ -9,6 +9,12 @@ import { canUseFeature } from "@/lib/features";
 import { placementReady, placementSettings } from "@/lib/placement/audio";
 import { buildReport, type PlacementReportView } from "@/lib/placement/report";
 import { emailPlacementReport, requestAccess, PlacementReviewError } from "@/lib/placement/admin";
+import { premiumCheckout, premiumOffer, redeemCode, staffUnlock, startPremium } from "@/lib/placement/premium";
+import { draftRoadmap } from "@/lib/placement/roadmap";
+import { appUrl } from "@/lib/email";
+import { Payment } from "@/models";
+import { confirmPayment } from "@/lib/payments/service";
+import { sendReceipt } from "@/lib/payments/notify";
 import { RequestError } from "@/lib/requests";
 import {
   PlacementError,
@@ -19,6 +25,7 @@ import {
   diagnosticLead,
   finalize,
   finishCall,
+  attemptByToken as attemptDoc,
   saveAnswer,
   saveReadAloud,
   saveSelfAssessment,
@@ -59,6 +66,74 @@ export async function startPlacementAction(utm: { source?: string; medium?: stri
     const { token } = await startAttempt(utm);
     return { ok: true as const, token, state: await attemptState(token) };
   });
+}
+
+/**
+ * Premium (owner decision 2026-12-12): the lead first, then « pay » (CinetPay as a guest → its URL),
+ * « code » (an access code from the team) or « staff » (signed-in staff trying it). `token`: a
+ * pending Premium attempt on this device, reused.
+ */
+export async function startPremiumAction(
+  lead: LeadInput,
+  how: { mode: "pay" | "code" | "staff"; code?: string; token?: string; utm?: { source?: string; medium?: string; campaign?: string } },
+): Promise<{ ok: true; token: string; state?: AttemptState; payUrl?: string } | Fail> {
+  return guard(async () => {
+    if (!(await placementReady()).ready) return { ok: false as const, error: CLOSED };
+    const ip = await clientIp();
+    const rl = await hitRateLimit(`placement-premium:${ip}`, 10, 3600_000);
+    if (!rl.allowed) return { ok: false as const, error: "Trop d'essais : réessayez dans une heure." };
+    const me = how.mode === "staff" ? await readCurrentUser() : null;
+    if (how.mode === "staff" && !me?.isStaff) return { ok: false as const, error: "Réservé à l'équipe." };
+    const { token } = await startPremium(lead, { utm: how.utm, reuseToken: how.token });
+    if (how.mode === "code") await redeemCode(token, how.code);
+    else if (how.mode === "staff") await staffUnlock(token);
+    else {
+      const r = await premiumCheckout(token, {
+        notifyUrl: appUrl("/api/payments/notify"),
+        returnUrl: (tx) => appUrl(`/api/payments/return?tx=${tx}`),
+        simulationPath: (tx) => `/test-de-niveau/paiement/simulation/${tx}`,
+      });
+      return { ok: true as const, token, payUrl: r.paymentUrl };
+    }
+    return { ok: true as const, token, state: await attemptState(token) };
+  });
+}
+
+/** A pending Premium attempt: try again to pay, or enter a code. */
+export async function unlockPremiumAction(token: string, how: { mode: "pay" | "code"; code?: string }): Promise<{ ok: true; state?: AttemptState; payUrl?: string } | Fail> {
+  return guard(async () => {
+    const rl = await hitRateLimit(`placement-premium:${await clientIp()}`, 10, 3600_000);
+    if (!rl.allowed) return { ok: false as const, error: "Trop d'essais : réessayez dans une heure." };
+    if (how.mode === "code") {
+      await redeemCode(token, how.code);
+      return { ok: true as const, state: await attemptState(token) };
+    }
+    const r = await premiumCheckout(token, {
+      notifyUrl: appUrl("/api/payments/notify"),
+      returnUrl: (tx) => appUrl(`/api/payments/return?tx=${tx}`),
+      simulationPath: (tx) => `/test-de-niveau/paiement/simulation/${tx}`,
+    });
+    return { ok: true as const, payUrl: r.paymentUrl };
+  });
+}
+
+/** The public payment page: the status of a Premium test payment (re-checked with the provider while pending). Not gated: a paid visitor must get through. */
+export async function placementPaymentStatusAction(tx: string): Promise<{ status: string } | null> {
+  await connectDB();
+  const id = String(tx).slice(0, 64);
+  if (!(await Payment.exists({ transactionId: id, kind: "placement" }))) return null;
+  const r = await confirmPayment(id).catch(() => null);
+  if (!r) return null;
+  if (r.fulfilledNow) after(() => sendReceipt(r.payment));
+  return { status: r.payment.status };
+}
+
+/** Development only: the simulated checkout's « Pay » / « Refuse » for a Premium test. */
+export async function simulatePlacementPaymentAction(tx: string, outcome: "paid" | "failed") {
+  if (process.env.NODE_ENV === "production") return { ok: false };
+  await connectDB();
+  await Payment.updateOne({ transactionId: String(tx), kind: "placement", provider: "simulation", status: "pending" }, { $set: { simStatus: outcome === "paid" ? "paid" : "failed" } });
+  return { ok: true };
 }
 
 export async function loadPlacementAction(token: string): Promise<{ ok: true; state: AttemptState } | Fail> {
@@ -124,10 +199,7 @@ export async function readAloudAction(token: string, heard: string[]): Promise<{
 }
 
 export async function startCallAction(token: string): Promise<{ ok: true; signedUrl: string; limitS: number; partnerName: string } | Fail> {
-  return guard(async () => {
-    const me = await readCurrentUser();
-    return { ok: true as const, ...(await startCall(token, { ip: await clientIp(), staff: !!me?.isStaff })) };
-  });
+  return guard(async () => ({ ok: true as const, ...(await startCall(token)) }));
 }
 
 export async function finishCallAction(token: string): Promise<{ ok: true; status: string; note: string } | Fail> {
@@ -136,7 +208,7 @@ export async function finishCallAction(token: string): Promise<{ ok: true; statu
 
 async function report(token: string): Promise<PlacementReportView | null> {
   const d = await attemptByToken(token);
-  return d ? buildReport(d, await placementSettings()) : null;
+  return d ? buildReport(d, { ...(await placementSettings()), premiumPrice: (await premiumOffer()).priceFcfa }) : null;
 }
 
 export async function finalizeAction(token: string): Promise<{ ok: true; report: PlacementReportView } | Fail> {
@@ -146,6 +218,9 @@ export async function finalizeAction(token: string): Promise<{ ok: true; report:
     if (!r) return { ok: false as const, error: "Résultat introuvable." };
     // The result is also emailed, after the response (never delays the screen).
     if (isNew) after(() => emailPlacementReport(token).then(() => undefined).catch((e) => console.error("[placement] report email", e)));
+    // Premium: the coach's 3-month roadmap starts as an AI draft.
+    const doc = await attemptDoc(token);
+    if (doc?.tier === "premium") after(() => draftRoadmap(String(doc._id)).then(() => undefined).catch((e) => console.error("[placement] roadmap", e)));
     return { ok: true as const, report: r };
   });
 }
@@ -155,7 +230,7 @@ export async function getReportAction(token: string): Promise<PlacementReportVie
   await connectDB();
   const d = await attemptByToken(token);
   if (!d?.completedAt) return null;
-  return buildReport(d, await placementSettings());
+  return buildReport(d, { ...(await placementSettings()), premiumPrice: (await premiumOffer()).priceFcfa });
 }
 
 export async function requestAccessAction(token: string, input: { phone: string; country: string }): Promise<{ ok: true } | Fail> {

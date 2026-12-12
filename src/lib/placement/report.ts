@@ -5,12 +5,16 @@ import { recordVisitorUsage } from "@/lib/ai/metering";
 import { spoken } from "@/lib/ai/spoken";
 import { SA1_OPTIONS } from "./bank";
 import { type PlacementResult, type ProgrammeId } from "./scoring";
+import type { RoadmapPlan } from "./roadmap-types";
+import { isPremium } from "./service";
 import { COACHING_HINT, DISCLAIMER, LEVEL_DESCRIPTION, PROGRAMMES, PROGRAMME_HREF, PROGRAMME_LENGTH, PROGRAMME_NOTE, PRON_LABEL, levelLabel, perceptionText, prioritiesOf, strengthText, type ReportPriority } from "./report-templates";
 
 /*
  * The placement test report as the page shows it (PLACEMENT_TEST_SPEC.md §8): built on the server
  * from the stored result, the Team Ish call's debrief, the coach's review and the job words (with
- * fresh audio links). Plain data — the client view has no logic.
+ * fresh audio links). Plain data — the client view has no logic. The free test (owner decision
+ * 2026-12-12) gets the level, the score and the bars only; Premium gets the whole report and, once a
+ * coach has published it, the 3-month roadmap.
  */
 
 export const SPEAKING_CRITERIA = [
@@ -31,6 +35,12 @@ export type CoachReview = {
 };
 
 export type PlacementReportView = {
+  tier: "free" | "premium";
+  /** Premium: the published roadmap; `roadmapPending` while the coach hasn't published it. */
+  roadmap: RoadmapPlan | null;
+  roadmapPending: boolean;
+  /** Free: the Premium offer shown under the score (price in FCFA; null = not offered). */
+  premiumPrice: number | null;
   firstName: string;
   level: string;
   levelLabel: string;
@@ -75,9 +85,10 @@ async function audioFor(text: string): Promise<string | null> {
   }
 }
 
-export async function buildReport(d: PlacementAttemptDoc, opts: { partnerName: string; bookingUrl?: string }): Promise<PlacementReportView | null> {
+export async function buildReport(d: PlacementAttemptDoc, opts: { partnerName: string; bookingUrl?: string; premiumPrice?: number | null }): Promise<PlacementReportView | null> {
   const r = d.result as PlacementResult | null;
   if (!r || !d.lead) return null;
+  const premium = isPremium(d);
   const review = (d.coachReview ?? null) as CoachReview | null;
   const published = review?.publishedAt ? review : null;
   const programmeId = (published?.programme || r.programme) as ProgrammeId;
@@ -88,10 +99,15 @@ export async function buildReport(d: PlacementAttemptDoc, opts: { partnerName: s
   const sa1 = (d.selfAssessment as { sa1?: string } | null)?.sa1;
   const sa1Level = sa1 === "none" ? "Pré-A1" : sa1 && SA1_OPTIONS.some((o) => o.value === sa1) ? sa1 : "";
 
-  const words = ((d.jobWords ?? []) as { word: string; translation: string; frNote: string; example: string; exampleFr: string }[]).slice(0, 2);
+  const words = ((premium ? (d.jobWords ?? []) : []) as { word: string; translation: string; frNote: string; example: string; exampleFr: string }[]).slice(0, 2);
+  const roadmap = premium && d.roadmap?.publishedAt ? ((d.roadmap.plan ?? null) as RoadmapPlan | null) : null;
   const jobWords = await Promise.all(words.map(async (w) => ({ ...w, audio: await audioFor(w.word), exampleAudio: await audioFor(w.example) })));
 
   return {
+    tier: premium ? "premium" : "free",
+    roadmap,
+    roadmapPending: premium && !roadmap,
+    premiumPrice: premium ? null : (opts.premiumPrice ?? null),
     firstName: d.lead.firstName,
     level: r.overall.level,
     levelLabel: levelLabel(r.overall.level),
@@ -119,11 +135,11 @@ export async function buildReport(d: PlacementAttemptDoc, opts: { partnerName: s
         : null,
       partnerName: opts.partnerName,
     },
-    strengths: r.strengths.map(strengthText).filter(Boolean),
-    priorities: prioritiesOf(r),
-    perception: r.perception && sa1Level ? perceptionText(r.perception, sa1Level, r.overall.level) : null,
+    strengths: premium ? r.strengths.map(strengthText).filter(Boolean) : [],
+    priorities: premium ? prioritiesOf(r) : [],
+    perception: premium && r.perception && sa1Level ? perceptionText(r.perception, sa1Level, r.overall.level) : null,
     programme: { id: programmeId, name: p.name, goal: p.goal, level: p.level, length: PROGRAMME_LENGTH, note: note ? PROGRAMME_NOTE[note] : null, href: PROGRAMME_HREF, adjusted, coachingHref: note === "coaching" ? "/coaching" : null },
-    coachingHint: r.coachingHint ? COACHING_HINT : null,
+    coachingHint: premium && r.coachingHint ? COACHING_HINT : null,
     jobWords,
     field: d.lead.field ?? "",
     diagnosticDone: !!d.diagnosticId,
@@ -134,8 +150,11 @@ export async function buildReport(d: PlacementAttemptDoc, opts: { partnerName: s
 }
 
 /** Staff follow-up list (Admin → Placement tests). */
-export async function listAttempts(filter: { q?: string; status?: string; speaking?: string; level?: string; from?: string } = {}, limit = 300) {
+export async function listAttempts(filter: { q?: string; status?: string; speaking?: string; level?: string; from?: string; tier?: string } = {}, limit = 300) {
   const match: Record<string, unknown> = { writtenAt: { $ne: null } };
+  if (filter.tier === "premium") match.tier = "premium";
+  if (filter.tier === "free") match.tier = { $ne: "premium" };
+  if (filter.tier === "roadmap") Object.assign(match, { tier: "premium", "roadmap.plan": { $ne: null }, "roadmap.publishedAt": null });
   if (filter.status && ["new", "contacted", "closed"].includes(filter.status)) match.status = filter.status;
   if (filter.speaking && ["not_taken", "pending_review", "reviewed"].includes(filter.speaking)) match.speakingStatus = filter.speaking;
   if (filter.level) match.overallLevel = new RegExp(`^${filter.level.replace(/[^A-Za-zé0-9-]/g, "")}\\+?$`);
@@ -147,12 +166,16 @@ export async function listAttempts(filter: { q?: string; status?: string; speaki
     match.$or = [{ "lead.firstName": re }, { "lead.lastName": re }, { "lead.email": re }, { "lead.field": re }, ...(digits.length >= 4 ? [{ "lead.phone": new RegExp(digits) }] : [])];
   }
   const [rows, started, written, speaking] = await Promise.all([
-    PlacementAttempt.find(match).select("createdAt writtenAt completedAt lead overallLevel overallScore recommendedProgramme speakingStatus status isRetake call.status call.score tabSwitches").sort({ writtenAt: -1 }).limit(limit).lean(),
+    PlacementAttempt.find(match).select("createdAt writtenAt completedAt lead overallLevel overallScore recommendedProgramme speakingStatus status isRetake call.status call.score tabSwitches tier premium roadmap.publishedAt roadmap.generatedAt").sort({ writtenAt: -1 }).limit(limit).lean(),
     PlacementAttempt.countDocuments({}),
     PlacementAttempt.countDocuments({ writtenAt: { $ne: null } }),
     PlacementAttempt.aggregate<{ _id: string; n: number }>([{ $match: { writtenAt: { $ne: null } } }, { $group: { _id: "$speakingStatus", n: { $sum: 1 } } }]),
   ]);
-  return { rows, started, written, speaking: Object.fromEntries(speaking.map((x) => [x._id ?? "not_taken", x.n])) as Record<string, number> };
+  const [premium, roadmaps] = await Promise.all([
+    PlacementAttempt.countDocuments({ writtenAt: { $ne: null }, tier: "premium" }),
+    PlacementAttempt.countDocuments({ tier: "premium", "roadmap.plan": { $ne: null }, "roadmap.publishedAt": null }),
+  ]);
+  return { rows, started, written, premium, roadmaps, speaking: Object.fromEntries(speaking.map((x) => [x._id ?? "not_taken", x.n])) as Record<string, number> };
 }
 
 export async function setAttemptStatus(id: string, status: string) {
