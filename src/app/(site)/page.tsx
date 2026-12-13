@@ -1,7 +1,8 @@
 import Image from "next/image";
 import { WhenLaunched } from "@/components/features/feature-gate";
 import Link from "next/link";
-import { ArrowDown, ArrowRight, BadgeCheck, Headphones, Laptop, LayoutGrid, Mic, Quote, Crown, Stethoscope, UserPlus, Users } from "lucide-react";
+import { ArrowDown, ArrowRight, BadgeCheck, Clock, Gauge, Headphones, Laptop, LayoutGrid, Mic, Quote, Crown, Stethoscope, UserPlus, Users } from "lucide-react";
+import { fr } from "@/lib/diagnostic/questions";
 import { PROGRAMS, whatsappLink } from "@/lib/catalog";
 import { COACHING, METHOD_STEPS, STATS, TESTIMONIALS } from "@/lib/content";
 import { GOAL_ICONS } from "@/components/site/icons";
@@ -24,6 +25,9 @@ export default function HomePage() {
       <JsonLd data={organizationJsonLd()} />
       <Hero />
       <Programmes />
+      <WhenLaunched feature="placement">
+        <PlacementBand />
+      </WhenLaunched>
       <FounderSection />
       <CoachingPremium />
       <Method />
@@ -147,6 +151,50 @@ function Programmes() {
           </Carousel>
         </div>
 
+      </Container>
+    </section>
+  );
+}
+
+/** The placement test (/test-de-niveau), after the programmes: find your level, then the right Essentials programme. */
+function PlacementBand() {
+  return (
+    <section aria-labelledby="test-niveau-title" className="bg-brand-soft pb-16 sm:pb-20">
+      <Container>
+        <div className="reveal relative grid items-center gap-8 overflow-clip rounded-[2rem] bg-brand-deep p-6 text-white shadow-[0_30px_70px_-30px_rgb(20_31_77/0.6)] sm:p-10 lg:grid-cols-[1.3fr_1fr]">
+          <div aria-hidden className="pointer-events-none absolute -top-32 -right-24 size-80 bg-[radial-gradient(closest-side,rgb(255_87_87/0.35),transparent)]" />
+          <div className="relative grid gap-4">
+            <p className="text-xs font-bold tracking-wide text-coral uppercase">Test de niveau</p>
+            <h2 id="test-niveau-title" className="text-3xl leading-tight font-extrabold text-balance sm:text-4xl">
+              {fr("Quel est votre niveau d'anglais")} <span className="text-coral">professionnel</span> ?
+            </h2>
+            <p className="max-w-xl text-white/80 text-pretty">
+              {fr("Grammaire, vocabulaire, écoute et prononciation : découvrez votre niveau (A1 à C1) et le programme MaelEnglish Essentials fait pour vous. En Premium : une conversation avec Team Ish et votre feuille de route sur 3 mois.")}
+            </p>
+            <div className="flex flex-wrap gap-3 pt-1">
+              <Link href="/test-de-niveau" className="group inline-flex h-14 items-center gap-2 rounded-2xl bg-white px-6 font-heading text-lg font-extrabold text-brand-deep shadow-[0_6px_0_0_rgb(0_0_0/0.25)] transition hover:bg-brand-soft active:translate-y-1 active:shadow-none">
+                Passer le test gratuit <ArrowRight className="size-5 transition group-hover:translate-x-0.5 motion-reduce:transition-none" aria-hidden />
+              </Link>
+            </div>
+          </div>
+          <ul className="relative grid gap-3">
+            {[
+              { icon: Clock, title: "25 minutes", text: "Sans compte, sur téléphone ou ordinateur" },
+              { icon: Gauge, title: "Résultat immédiat", text: "Votre niveau et votre score, envoyés par e-mail" },
+              { icon: Headphones, title: "Des situations de travail", text: "Réunions, e-mails, appels, clients" },
+            ].map((x) => (
+              <li key={x.title} className="flex items-start gap-3 rounded-2xl border border-white/15 bg-white/5 p-4">
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-xl border-2 border-coral bg-white text-coral">
+                  <x.icon className="size-5" aria-hidden />
+                </span>
+                <span>
+                  <span className="block font-heading font-extrabold">{x.title}</span>
+                  <span className="block text-sm text-white/75">{fr(x.text)}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
       </Container>
     </section>
   );
