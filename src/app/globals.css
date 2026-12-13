@@ -353,3 +353,54 @@ html {
   body { background: #fff !important; }
   .diagnostic-report section, #placement-report section { break-inside: avoid; box-shadow: none !important; }
 }
+
+/*
+ * Platform preloader (components/brand/preloader.tsx): the « M » is drawn, filled,
+ * then the red bar slides in and the toggle switches on; the name rises below it and
+ * the mark breathes until the page has loaded. The script sets `data-js` (fades in when
+ * shown again) and `data-state` = fade (hiding) / off (display: none, so the animation
+ * replays next time). Without JS `me-pl-auto` hides it after 4 s.
+ */
+.me-preloader {
+  position: fixed; inset: 0; z-index: 9999;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
+  background: radial-gradient(circle at 50% 42%, #eef2fb 0%, #ffffff 60%);
+  animation: me-pl-auto 0.4s ease 4s forwards;
+  transition: opacity 0.4s ease, visibility 0s linear 0.4s;
+}
+.me-preloader[data-js] { animation: me-pl-in 0.2s ease-out; }
+.me-preloader[data-state="fade"] { opacity: 0; visibility: hidden; pointer-events: none; }
+.me-preloader[data-state="off"] { display: none; }
+@keyframes me-pl-in { from { opacity: 0; } }
+@keyframes me-pl-auto { to { opacity: 0; visibility: hidden; pointer-events: none; } }
+
+.me-pl-logo { overflow: visible; animation: me-pl-breathe 1.8s ease-in-out 1.2s infinite; transform-origin: 50% 50%; }
+.me-pl-m {
+  fill: #364fab; fill-opacity: 0; stroke: #364fab; stroke-width: 3; stroke-linejoin: round;
+  stroke-dasharray: 1; stroke-dashoffset: 1;
+  animation: me-pl-draw 0.7s cubic-bezier(0.65, 0, 0.35, 1) forwards, me-pl-fill 0.35s ease 0.55s forwards;
+}
+.me-pl-bar {
+  fill: #ff5757; transform-box: fill-box; transform-origin: left center; transform: scaleX(0);
+  animation: me-pl-grow 0.35s cubic-bezier(0.22, 1, 0.36, 1) 0.7s forwards;
+}
+.me-pl-pill { fill: #d9def0; animation: me-pl-on 0.25s ease 1s forwards; }
+.me-pl-knob { fill: #ffffff; transform: translateX(-20.3px); animation: me-pl-slide 0.3s cubic-bezier(0.34, 1.56, 0.64, 1) 0.95s forwards; }
+.me-pl-name {
+  font-family: var(--font-archivo), sans-serif; font-weight: 800; font-size: 28px; letter-spacing: -0.02em; line-height: 1;
+  opacity: 0; transform: translateY(8px); animation: me-pl-rise 0.4s ease-out 1s forwards;
+}
+@keyframes me-pl-draw { to { stroke-dashoffset: 0; } }
+@keyframes me-pl-fill { to { fill-opacity: 1; } }
+@keyframes me-pl-grow { to { transform: scaleX(1); } }
+@keyframes me-pl-on { to { fill: #ff5757; } }
+@keyframes me-pl-slide { to { transform: translateX(0); } }
+@keyframes me-pl-rise { to { opacity: 1; transform: none; } }
+@keyframes me-pl-breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.04); } }
+@media (prefers-reduced-motion: reduce) {
+  .me-pl-logo, .me-pl-m, .me-pl-bar, .me-pl-pill, .me-pl-knob, .me-pl-name { animation: none; }
+  .me-pl-m { fill-opacity: 1; stroke-dashoffset: 0; }
+  .me-pl-bar, .me-pl-knob, .me-pl-name { transform: none; opacity: 1; }
+  .me-pl-pill { fill: #ff5757; }
+}
+@media print { .me-preloader { display: none !important; } }
