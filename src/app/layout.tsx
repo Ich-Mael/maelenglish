@@ -24,7 +24,7 @@ export const metadata: Metadata = {
     template: "%s · MaelEnglish",
   },
   description:
-    "Programmes d’anglais 100 % en ligne : anglais général et anglais professionnel (aviation, business, santé, tech, finance…), avec un coach dédié.",
+    "Anglais professionnel 100 % en ligne : aviation, business, santé, tech, finance… avec un coach dédié qui corrige chaque étape.",
   openGraph: {
     type: "website",
     locale: "fr_FR",

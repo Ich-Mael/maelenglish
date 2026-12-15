@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { ArrowLeft, ArrowRight, BookOpenText, Bookmark, CheckCircle2, Clock, Crown, Ear, Headphones, KeyRound, Loader2, Mic, MessagesSquare, Play, RotateCcw, SpellCheck, Volume2, Wifi } from "lucide-react";
 import { BUTTON } from "@/components/site/ui";
 import { fr } from "@/lib/diagnostic/questions";
@@ -141,6 +142,7 @@ export function PlacementApp({ diagnosticOn, offer, staff }: { diagnosticOn: boo
   const [error, setError] = useState("");
   const [pending, start] = useTransition();
   const top = useRef<HTMLDivElement>(null);
+  const router = useRouter();
 
   const savedRaw = useSyncExternalStore(
     noSubscribe,
@@ -223,14 +225,26 @@ export function PlacementApp({ diagnosticOn, offer, staff }: { diagnosticOn: boo
       else go(p);
     });
 
+  // The free test was started from its details form (FreeStart).
+  const freeOpened = (t: string, st: AttemptState, email: string) => {
+    store({ token: t });
+    setToken(t);
+    applyState(st);
+    setEmailedTo(email);
+    setDismissed(true);
+    go({ k: "check" });
+  };
+
   // « ?reprendre=<token> » (emailed link: receipt) or « ?reprendre=1 » (back from the payment page): resume at once.
   const autoResumed = useRef(false);
   useEffect(() => {
     if (autoResumed.current) return;
     autoResumed.current = true;
     const v = new URLSearchParams(window.location.search).get("reprendre");
-    // « ?offre=premium » (the presentation page's Premium button, the free result's Premium card): straight to Premium.
-    if (!v && new URLSearchParams(window.location.search).get("offre") === "premium" && !load()?.token) {
+    // « ?offre=premium » (the presentation page's Premium card, the free result's Premium card): straight to Premium.
+    // Anything else opens on the free test's details form (the welcome screen with the two offers is gone,
+    // owner decision 2026-12-15); an unfinished test on this device is offered above it.
+    if (!v && new URLSearchParams(window.location.search).get("offre") === "premium") {
       // Not cancelled on cleanup: the ref above makes the effect run once (dev Strict Mode runs it twice).
       requestAnimationFrame(() => go({ k: "premium" }));
       return;
@@ -243,18 +257,6 @@ export function PlacementApp({ diagnosticOn, offer, staff }: { diagnosticOn: boo
     resume(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  const begin = () =>
-    start(async () => {
-      const q = new URLSearchParams(window.location.search);
-      const r = await startPlacementAction({ source: q.get("utm_source") ?? "", medium: q.get("utm_medium") ?? "", campaign: q.get("utm_campaign") ?? "" });
-      if (!r.ok) return setError(r.error);
-      store({ token: r.token });
-      setToken(r.token);
-      applyState(r.state);
-      setDismissed(true);
-      go({ k: "check" });
-    });
 
   const restart = () => {
     store(null);
@@ -315,24 +317,10 @@ export function PlacementApp({ diagnosticOn, offer, staff }: { diagnosticOn: boo
             <button type="button" onClick={() => resume(resumeSaved.token)} disabled={pending} className={cn(BUTTON.blue, "h-11 px-5 text-base")}>
               {resumeSaved.done ? "Voir mon résultat" : "Reprendre"} <ArrowRight className="size-4" aria-hidden />
             </button>
-            <button type="button" onClick={restart} className="text-sm font-semibold text-muted-foreground underline">
-              Recommencer
-            </button>
           </div>
         )}
-        <Offers offer={offer} pending={pending} onFree={begin} onPremium={() => go({ k: "premium" })} />
         {error && <p className="font-semibold text-coral-dark">{error}</p>}
-        <ul className="grid gap-2 rounded-[2rem] border border-border bg-card p-5 text-ink sm:p-6">
-          {[
-            { icon: Headphones, text: "Prenez des écouteurs et installez-vous dans un endroit calme." },
-            { icon: Wifi, text: "Une connexion stable suffit : les audios sont légers." },
-            { icon: Clock, text: "Chaque partie est chronométrée. Vous pouvez faire une pause entre les parties." },
-          ].map((x) => (
-            <li key={x.text} className="flex items-start gap-3">
-              <x.icon className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden /> {fr(x.text)}
-            </li>
-          ))}
-        </ul>
+        <FreeStart onOpened={freeOpened} />
       </div>
     );
 
@@ -343,7 +331,7 @@ export function PlacementApp({ diagnosticOn, offer, staff }: { diagnosticOn: boo
           offer={offer}
           staff={staff}
           pendingToken={saved?.premium && !saved.done ? saved.token : undefined}
-          onBack={() => go({ k: "intro" })}
+          onBack={() => router.push("/test-de-niveau")}
           onOpened={premiumOpened}
           onPay={(t, url) => {
             store({ token: t, premium: true });
@@ -461,7 +449,16 @@ export function PlacementApp({ diagnosticOn, offer, staff }: { diagnosticOn: boo
           }}
         />
       )}
-      {phase.k === "lead" && state.tier !== "premium" && (
+      {phase.k === "lead" && state.tier !== "premium" && state.lead && (
+        <FreeDone
+          token={token}
+          onDone={() => {
+            setState((s) => (s ? { ...s, written: true } : s));
+            finalizeNow();
+          }}
+        />
+      )}
+      {phase.k === "lead" && state.tier !== "premium" && !state.lead && (
         <LeadForm
           token={token}
           onDone={(r, email) => {
@@ -577,6 +574,17 @@ function SoundCheck({ onOk }: { onOk: () => void }) {
   return (
     <section className="grid gap-5 rounded-[2rem] border border-border bg-card p-6 sm:p-8">
       <h2 className="font-heading text-2xl font-extrabold text-brand-deep">Vérification du son</h2>
+      <ul className="grid gap-2 rounded-2xl bg-brand-soft p-4 text-sm text-brand-deep">
+        {[
+          { icon: Headphones, text: "Prenez des écouteurs et installez-vous dans un endroit calme." },
+          { icon: Wifi, text: "Une connexion stable suffit : les audios sont légers." },
+          { icon: Clock, text: "Chaque partie est chronométrée. Vous pouvez faire une pause entre les parties." },
+        ].map((x) => (
+          <li key={x.text} className="flex items-start gap-2">
+            <x.icon className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden /> {fr(x.text)}
+          </li>
+        ))}
+      </ul>
       <p className="text-ink/80">{fr("Appuyez sur le bouton et écoutez. Entendez-vous bien la voix ?")}</p>
       <button type="button" onClick={play} className="mx-auto flex size-24 items-center justify-center rounded-full border-4 border-coral bg-white text-coral shadow-[0_6px_0_0_var(--color-coral)] active:translate-y-1 active:shadow-none" aria-label="Écouter le son de test">
         <Volume2 className="size-10" aria-hidden />
@@ -1107,6 +1115,81 @@ const Privacy = () => (
   </p>
 );
 
+/** The free test (owner decision 2026-12-15): the person's details first, then the test — nothing about Premium here. */
+function FreeStart({ onOpened }: { onOpened: (token: string, st: AttemptState, email: string) => void }) {
+  const { v, setV, diagToken } = useLead();
+  const [error, setError] = useState<{ text: string; field?: string } | null>(null);
+  const [pending, start] = useTransition();
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    start(async () => {
+      setError(null);
+      const q = new URLSearchParams(window.location.search);
+      const r = await startPlacementAction({ source: q.get("utm_source") ?? "", medium: q.get("utm_medium") ?? "", campaign: q.get("utm_campaign") ?? "" }, v, diagToken.current || undefined);
+      if (!r.ok) return setError({ text: r.error, field: r.field });
+      if (q.get("offre")) window.history.replaceState(null, "", window.location.pathname);
+      onOpened(r.token, r.state, v.email);
+    });
+  };
+  return (
+    <form onSubmit={submit} className="grid gap-5 rounded-[2rem] border border-border bg-card p-6 sm:p-8" noValidate>
+      <div className="grid gap-1">
+        <p className="text-sm font-bold tracking-wide text-primary uppercase">Test gratuit · 25 minutes</p>
+        <h2 className="font-heading text-2xl font-extrabold text-brand-deep">{fr("D'abord, faisons connaissance")}</h2>
+        <p className="text-muted-foreground">{fr("Votre résultat s'affichera à la fin du test, et vous le recevrez aussi par email.")}</p>
+      </div>
+      <LeadFields v={v} setV={setV} bad={(f) => error?.field === f} />
+      {error && (
+        <p role="alert" className="font-semibold text-coral-dark">
+          {error.text}
+        </p>
+      )}
+      <button type="submit" disabled={pending} className={cn(BUTTON.coral, "w-full sm:w-fit")}>
+        {pending ? <Loader2 className="size-5 animate-spin" aria-hidden /> : null} Commencer le test <ArrowRight className="size-5" aria-hidden />
+      </button>
+      <Privacy />
+    </form>
+  );
+}
+
+/** End of a free test whose details were given at the start: the result is computed at once (no form). */
+function FreeDone({ token, onDone }: { token: string; onDone: () => void }) {
+  const [error, setError] = useState("");
+  const [pending, start] = useTransition();
+  const sent = useRef(false);
+  const send = useCallback(
+    () =>
+      start(async () => {
+        const r = await leadAction(token, {});
+        if (!r.ok) return setError(r.error);
+        onDone();
+      }),
+    [token, onDone],
+  );
+  useEffect(() => {
+    if (sent.current) return;
+    sent.current = true;
+    send();
+  }, [send]);
+  return (
+    <section className="grid place-items-center gap-4 rounded-[2rem] border border-border bg-card p-10 text-center" role="status" aria-live="polite">
+      {error ? (
+        <>
+          <p className="font-semibold text-coral-dark">{error}</p>
+          <button type="button" onClick={send} disabled={pending} className={BUTTON.coral}>
+            Réessayer <ArrowRight className="size-5" aria-hidden />
+          </button>
+        </>
+      ) : (
+        <>
+          <Loader2 className="size-10 animate-spin text-primary" aria-hidden />
+          <p className="font-heading text-2xl font-extrabold text-brand-deep">{fr("Calcul de votre niveau…")}</p>
+        </>
+      )}
+    </section>
+  );
+}
+
 function LeadForm({ token, onDone }: { token: string; onDone: (r: { firstName: string; overall: string }, email: string) => void }) {
   const { v, setV, diagToken } = useLead();
   const [error, setError] = useState<{ text: string; field?: string } | null>(null);
@@ -1140,58 +1223,6 @@ function LeadForm({ token, onDone }: { token: string; onDone: (r: { firstName: s
 }
 
 // ── Free or Premium ─────────────────────────────────────────────────────────
-
-const FREE_PERKS = ["Grammaire, vocabulaire, écoute et prononciation (25 min)", "Votre niveau (A1 à C1) et votre score sur 100", "Le programme MaelEnglish adapté à votre niveau"];
-const PREMIUM_PERKS = [
-  "Tout le test gratuit",
-  "Une conversation de 3 minutes avec Anisha de Team Ish, et une lecture à voix haute",
-  "Votre niveau à l'oral et vos propres phrases corrigées",
-  "Une analyse détaillée : points forts, priorités, mots de votre métier",
-  "Votre feuille de route personnelle sur 3 mois, relue par un coach",
-];
-
-function Offers({ offer, pending, onFree, onPremium }: { offer: PremiumOfferView; pending: boolean; onFree: () => void; onPremium: () => void }) {
-  return (
-    <div className="grid gap-4 md:grid-cols-2">
-      <section className="grid content-start gap-4 rounded-[2rem] border border-border bg-card p-6">
-        <div className="grid gap-1">
-          <p className="text-sm font-bold tracking-wide text-primary uppercase">Gratuit</p>
-          <h2 className="font-heading text-2xl font-extrabold text-brand-deep">{fr("Votre niveau et votre score")}</h2>
-        </div>
-        <ul className="grid gap-2 text-ink">
-          {FREE_PERKS.map((x) => (
-            <li key={x} className="flex gap-2">
-              <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden /> {fr(x)}
-            </li>
-          ))}
-        </ul>
-        <button type="button" onClick={onFree} disabled={pending} className={cn(BUTTON.blue, "mt-auto w-full")}>
-          {pending ? <Loader2 className="size-5 animate-spin" aria-hidden /> : null} Commencer le test gratuit <ArrowRight className="size-5" aria-hidden />
-        </button>
-      </section>
-      <section className="relative grid content-start gap-4 overflow-clip rounded-[2rem] bg-gradient-to-br from-primary to-brand-deep p-6 text-white">
-        <span aria-hidden className="pointer-events-none absolute -top-16 -right-16 size-56 rounded-full bg-[radial-gradient(circle,rgb(255_87_87/0.3),transparent_70%)]" />
-        <div className="relative grid gap-1">
-          <p className="flex items-center gap-2 text-sm font-bold tracking-wide text-white/85 uppercase">
-            <Crown className="size-4" aria-hidden /> Premium
-          </p>
-          <h2 className="font-heading text-2xl font-extrabold">{fr("Le bilan complet, avec votre oral")}</h2>
-          {offer.priceFcfa > 0 && <p className="font-heading text-3xl font-extrabold">{fcfa(offer.priceFcfa)}</p>}
-        </div>
-        <ul className="relative grid gap-2">
-          {PREMIUM_PERKS.map((x) => (
-            <li key={x} className="flex gap-2">
-              <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-white" aria-hidden /> {fr(x)}
-            </li>
-          ))}
-        </ul>
-        <button type="button" onClick={onPremium} className="relative mt-auto inline-flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-white px-6 font-heading text-lg font-extrabold text-brand-deep shadow-[0_6px_0_0_rgb(0_0_0/0.25)] active:translate-y-1 active:shadow-none">
-          Choisir Premium <ArrowRight className="size-5" aria-hidden />
-        </button>
-      </section>
-    </div>
-  );
-}
 
 /** Premium: the details first (the result and the roadmap are emailed), then pay online or enter an access code. */
 function PremiumStart({ offer, staff, pendingToken, onBack, onOpened, onPay }: { offer: PremiumOfferView; staff: boolean; pendingToken?: string; onBack: () => void; onOpened: (token: string, st: AttemptState) => void; onPay: (token: string, url: string) => void }) {

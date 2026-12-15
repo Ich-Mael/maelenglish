@@ -30,6 +30,7 @@ import {
   saveReadAloud,
   saveSelfAssessment,
   startAttempt,
+  startFree,
   startCall,
   startUnit,
   submitLead,
@@ -58,12 +59,13 @@ async function guard<T>(fn: () => Promise<T>): Promise<T | Fail> {
   }
 }
 
-export async function startPlacementAction(utm: { source?: string; medium?: string; campaign?: string }): Promise<{ ok: true; token: string; state: AttemptState } | Fail> {
+/** The free test starts with the person's details (`lead`, owner decision 2026-12-15); without them = an older-style start (details asked at the end). */
+export async function startPlacementAction(utm: { source?: string; medium?: string; campaign?: string }, lead?: LeadInput, diagnosticToken?: string): Promise<{ ok: true; token: string; state: AttemptState } | Fail> {
   return guard(async () => {
     if (!(await placementReady()).ready) return { ok: false as const, error: CLOSED };
     const rl = await hitRateLimit(`placement-start:${await clientIp()}`, 15, 3600_000);
     if (!rl.allowed) return { ok: false as const, error: "Trop de tests commencés : réessayez dans une heure." };
-    const { token } = await startAttempt(utm);
+    const { token } = lead ? await startFree(lead, utm, diagnosticToken) : await startAttempt(utm);
     return { ok: true as const, token, state: await attemptState(token) };
   });
 }

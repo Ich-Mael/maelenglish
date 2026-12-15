@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { connection } from "next/server";
-import { Clock, Headphones, MessagesSquare, SpellCheck } from "lucide-react";
+import { ArrowRight, Check, Clock, Crown, Headphones, MessagesSquare, SpellCheck } from "lucide-react";
 import { FeatureGate } from "@/components/features/feature-gate";
-import { Container, Pill } from "@/components/site/ui";
+import { BUTTON, Container, Pill } from "@/components/site/ui";
+import { cn } from "@/lib/utils";
 import { fr } from "@/lib/diagnostic/questions";
 import { premiumOffer } from "@/lib/placement/premium";
-import { StartLinks } from "./start-links";
+import { StartLink } from "./start-links";
 
 export const metadata: Metadata = {
   title: "Test de niveau d'anglais professionnel gratuit",
@@ -23,10 +24,61 @@ const PROMISES = [
 async function Start() {
   await connection();
   const offer = await premiumOffer();
+  const price = offer.priceFcfa > 0 ? `${offer.priceFcfa.toLocaleString("fr-FR")} FCFA` : "Avec un code";
   return (
-    <div className="grid gap-4 rounded-[2rem] border border-border bg-card p-6 sm:p-8">
-      <StartLinks premiumLabel={`Premium · ${offer.priceFcfa > 0 ? `${offer.priceFcfa.toLocaleString("fr-FR")} FCFA` : "avec un code"}`} />
-      <p className="text-sm text-muted-foreground">{fr("Gratuit : votre niveau et votre score. Premium : en plus, une conversation avec Team Ish, une analyse détaillée et votre feuille de route sur 3 mois. Le test s'ouvre en plein écran ; vous choisissez la version au début.")}</p>
+    <div className="grid gap-4 sm:grid-cols-2">
+      <Version
+        title="Test gratuit"
+        price="0 FCFA"
+        items={["Votre niveau (A1 à C1)", "Votre score"]}
+        cta={
+          <StartLink className={cn(BUTTON.coral, "w-full")}>
+            Commencer <ArrowRight className="size-5" aria-hidden />
+          </StartLink>
+        }
+      />
+      <Version
+        premium
+        title="Test Premium"
+        price={price}
+        items={["Tout le test gratuit", "Une conversation avec Team Ish", "Une analyse détaillée", "Votre feuille de route sur 3 mois"]}
+        cta={
+          <StartLink premium className={cn(BUTTON.blue, "w-full")}>
+            <Crown className="size-5" aria-hidden /> Choisir Premium
+          </StartLink>
+        }
+      />
+    </div>
+  );
+}
+
+/** A version of the test (free / Premium): what it gives, its price and its start button, pinned to the bottom so both cards' buttons line up. */
+function Version({ title, price, items, cta, premium }: { title: string; price: string; items: string[]; cta: React.ReactNode; premium?: boolean }) {
+  return (
+    <div
+      className={cn(
+        "relative flex flex-col gap-5 rounded-3xl border-2 bg-white p-6",
+        premium ? "border-primary shadow-[0_8px_0_0_var(--color-primary)]" : "border-[#E3E7F0]",
+      )}
+    >
+      {premium && (
+        <span className="absolute -top-3 right-5 rounded-full bg-primary px-3 py-1 text-xs font-bold tracking-wide text-white uppercase">Le plus complet</span>
+      )}
+      <div className="grid gap-1">
+        <p className="flex items-center gap-2 font-heading text-xl font-extrabold text-brand-deep">
+          {premium && <Crown className="size-5 text-primary" aria-hidden />}
+          {title}
+        </p>
+        <p className="font-heading text-2xl font-extrabold text-primary">{price}</p>
+      </div>
+      <ul className="grid gap-2.5 border-t border-[#E3E7F0] pt-4">
+        {items.map((t) => (
+          <li key={t} className="flex items-start gap-2 text-ink/80">
+            <Check className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden /> {t}
+          </li>
+        ))}
+      </ul>
+      <div className="mt-auto pt-1">{cta}</div>
     </div>
   );
 }
@@ -46,7 +98,7 @@ export default function PlacementPage() {
               </h1>
               <p className="max-w-2xl text-lg text-ink/75">{fr("Découvrez votre niveau (A1 à C1), vos points forts et vos priorités, avec le programme MaelEnglish fait pour vous.")}</p>
             </div>
-            <Suspense fallback={<div className="h-40 animate-pulse rounded-[2rem] bg-white" />}>
+            <Suspense fallback={<div className="h-80 animate-pulse rounded-3xl bg-white" />}>
               <Start />
             </Suspense>
           </div>

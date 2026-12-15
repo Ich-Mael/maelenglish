@@ -5,7 +5,7 @@ import { AiUsage, AppSettings, Payment, PlacementAttempt, PlacementAudio, Placem
 import { setAiServicesForTests, type FeedbackService } from "@/lib/ai";
 import { FakeFeedbackService } from "@/lib/ai/fake";
 import { BANK_VERSION, audioKeys } from "@/lib/placement/bank";
-import { attemptState, finalize, saveSelfAssessment, startAttempt, startUnit, submitLead, submitUnit } from "@/lib/placement/service";
+import { attemptState, finalize, saveSelfAssessment, startAttempt, startFree, startUnit, submitLead, submitUnit } from "@/lib/placement/service";
 import { createCodes, premiumCheckout, premiumOffer, redeemCode, savePremiumPrice, startPremium } from "@/lib/placement/premium";
 import { draftRoadmap, saveRoadmap } from "@/lib/placement/roadmap";
 import { cleanRoadmap } from "@/lib/placement/roadmap-types";
@@ -55,6 +55,18 @@ describe("free test", () => {
     const v = await buildReport(d!, { partnerName: "Anisha", premiumPrice: 5000 });
     expect([v!.tier, v!.priorities, v!.strengths, v!.perception, v!.premiumPrice, v!.roadmap]).toEqual(["free", [], [], null, 5000, null]);
     expect(v!.sections).toHaveLength(3);
+  });
+
+  it("can take the details first: no form at the end, still free", async () => {
+    await expect(startFree({ ...lead, email: "nope" })).rejects.toMatchObject({ field: "email" });
+    const { token } = await startFree(lead, { source: "fb" });
+    expect((await attemptState(token)).lead).toEqual({ firstName: "Awa" });
+    await expect(submitLead(token, {})).rejects.toThrow(/Terminez/); // not before the test is done
+    await finishWritten(token);
+    expect(await submitLead(token, {})).toMatchObject({ firstName: "Awa" }); // the form isn't asked again
+    await finalize(token);
+    const d = await PlacementAttempt.findOne().lean();
+    expect([d!.tier, d!.lead?.email, d!.utmSource, !!d!.writtenAt]).toEqual(["free", "awa@example.com", "fb", true]);
   });
 });
 

@@ -45,7 +45,11 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 type UnitState = { startedAt: Date; deadlineAt: Date; submittedAt: Date | null; timedOut: boolean };
 type Response = { answer: string; correct: boolean; at: Date; ms: number; plays: number | null };
 
-export async function startAttempt(utm: { source?: string; medium?: string; campaign?: string } = {}, premium?: { lead: PlacementLead; priceFcfa: number }, now = new Date()): Promise<{ token: string; id: string }> {
+/**
+ * A new attempt. `opts.lead`: the person's details given first (the free test since 2026-12-15, Premium);
+ * `opts.priceFcfa` makes it a pending Premium attempt.
+ */
+export async function startAttempt(utm: { source?: string; medium?: string; campaign?: string } = {}, opts: { lead?: PlacementLead; priceFcfa?: number; diagnosticId?: string } = {}, now = new Date()): Promise<{ token: string; id: string }> {
   const token = randomBytes(24).toString("base64url");
   const audio = await audioInfo();
   const d = await PlacementAttempt.create({
@@ -56,9 +60,18 @@ export async function startAttempt(utm: { source?: string; medium?: string; camp
     utmSource: clip(utm.source, 80),
     utmMedium: clip(utm.medium, 80),
     utmCampaign: clip(utm.campaign, 80),
-    ...(premium ? { tier: "premium", lead: { ...premium.lead, createdAt: now }, premium: { status: "pending", via: "", priceFcfa: premium.priceFcfa, paymentId: null, code: "", unlockedAt: null } } : {}),
+    ...(opts.lead ? { lead: { ...opts.lead, createdAt: now } } : {}),
+    ...(opts.diagnosticId ? { diagnosticId: new Types.ObjectId(opts.diagnosticId) } : {}),
+    ...(opts.priceFcfa !== undefined ? { tier: "premium", premium: { status: "pending", via: "", priceFcfa: opts.priceFcfa, paymentId: null, code: "", unlockedAt: null } } : {}),
   });
   return { token, id: String(d._id) };
+}
+
+/** The free test: the person's details first (owner decision 2026-12-15), then the test; links a diagnostic done on the device. */
+export async function startFree(lead: LeadInput, utm: { source?: string; medium?: string; campaign?: string } = {}, diagnosticToken?: string, now = new Date()) {
+  const l = cleanLead(lead);
+  const diag = diagnosticToken ? await diagnosticLead(diagnosticToken) : null;
+  return startAttempt(utm, { lead: l, diagnosticId: diag?.id }, now);
 }
 
 /** Premium attempt whose access is open (paid, code or staff). */
@@ -267,12 +280,13 @@ export async function submitLead(token: string, lead: LeadInput, opts: { diagnos
   if (d.writtenAt && d.lead) return { firstName: d.lead.firstName, overall: (d.result as PlacementResult).overall.level };
   const units = unitsOf(d);
   if (UNIT_IDS.some((u) => !units[u]?.submittedAt)) throw new PlacementError("Terminez d'abord toutes les parties du test.");
-  const premiumLead = d.tier === "premium" && d.lead?.email ? d.lead : null;
-  const l = premiumLead ? null : cleanLead(lead);
+  // Details given at the start (free test since 2026-12-15, Premium): the form isn't asked again.
+  const given = d.lead?.email ? d.lead : null;
+  const l = given ? null : cleanLead(lead);
   if (l) d.lead = { ...l, createdAt: now };
   const { firstName, email } = d.lead!;
   d.isRetake = !!(await PlacementAttempt.exists({ _id: { $ne: d._id }, "lead.email": email, writtenAt: { $gte: new Date(now.getTime() - RETAKE_DAYS * 86_400_000) } }));
-  const diag = opts.diagnosticToken ? await diagnosticLead(opts.diagnosticToken) : null;
+  const diag = opts.diagnosticToken && !d.diagnosticId ? await diagnosticLead(opts.diagnosticToken) : null;
   if (diag) d.diagnosticId = new Types.ObjectId(diag.id);
   d.writtenAt = now;
   const r = await saveResult(d);
