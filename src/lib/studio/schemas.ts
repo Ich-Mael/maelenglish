@@ -1,5 +1,5 @@
 import * as z from "zod/v4";
-import { docSentences, parseGaps, type ActivityContent, type DictationItem, type GapsContent, type ListeningContent, type MatchContent, type MatchPair, type TfngContent, TFNG_LABEL } from "@/lib/lab/types";
+import { docSentences, parseGaps, type ActivityContent, type DictationItem, type GapsContent, type ListeningContent, type MatchContent, type MatchPair, type McqContent, type TfngContent, TFNG_LABEL } from "@/lib/lab/types";
 import { plainText } from "@/lib/rich-text";
 import { VARIETIES } from "./charter";
 import { ACCENTS, type ScriptLine, type StudioSpeaker, type StudioType } from "./types";
@@ -28,6 +28,16 @@ export const OUTPUT: Record<StudioType, z.ZodObject> = {
     lines: z.array(z.string()).describe("The text, one sentence or short paragraph per entry, each answer in [square brackets], alternatives separated by |"),
     explanations: z.array(fr).describe("One short French explanation per blank, in reading order"),
     distractors: z.array(z.string()).describe("2 to 6 wrong words for the word bank (plausible, same category)"),
+  }),
+  mcq: z.object({
+    ...Common,
+    questions: z.array(
+      z.object({
+        text: z.string().describe("Question in English; « ___ » for a blank"),
+        options: z.array(z.string()).describe("3 or 4 answers in English, the right one first"),
+        explanation: fr,
+      }),
+    ),
   }),
   listen_choose: z.object({
     ...Common,
@@ -104,6 +114,8 @@ export function toLab(type: StudioType, d: Draft): { content: Record<string, unk
       const lines = arr<string>(d.lines).map((l) => l.replace(/[@\r\n]/g, " ").trim()).filter(Boolean);
       return { content: { text: lines.join("\n"), explanations: arr<string>(d.explanations), distractors: arr<string>(d.distractors), wordBank: arr(d.distractors).length > 0, hint: "letters", typos: true } satisfies Partial<GapsContent>, ...none };
     }
+    case "mcq":
+      return { content: { questions: arr<{ text: string; options: string[]; explanation: string }>(d.questions).map((q, i) => ({ id: `m${i + 1}`, text: q.text, ...shuffled(q.options), explanation: q.explanation })) } satisfies McqContent, ...none };
     case "listen_choose": {
       const speakers = arr<{ name: string; role: string; accent: StudioSpeaker["accent"]; gender: StudioSpeaker["gender"] }>(d.speakers).map((s) => ({ ...s, voiceId: "", voiceName: "" }));
       const script = arr<ScriptLine>(d.script).filter((l) => l.text?.trim());
@@ -159,6 +171,13 @@ export function toLab(type: StudioType, d: Draft): { content: Record<string, unk
   }
 }
 
+/** The AI writes the right answer first: shuffled so it isn't always A (`correctOptionId` follows it). */
+function shuffled(options: string[]) {
+  const texts = options.slice(0, 5);
+  const order = texts.map((_, k) => k).sort(() => Math.random() - 0.5);
+  return { options: order.map((k, pos) => ({ id: letters[pos], text: texts[k] })), correctOptionId: letters[order.indexOf(0)] };
+}
+
 /** « Mark Bell: Good morning… » lines; with `times` (seconds per line) « [0:12] Mark Bell: … ». */
 export function transcriptOf(script: ScriptLine[], times?: number[]): string {
   const ts = (s: number) => `[${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}] `;
@@ -176,6 +195,9 @@ export function readable(type: StudioType, content: unknown, title: string, scri
       if (g.distractors?.length) out.push(`Word bank distractors: ${g.distractors.join(", ")}`);
       break;
     }
+    case "mcq":
+      (c as unknown as McqContent).questions.forEach((q, i) => out.push(`Question ${i + 1}: ${q.text}\n${q.options.map((o) => `${o.id === q.correctOptionId ? "*" : "-"} ${o.text}`).join("\n")}`));
+      break;
     case "listen_choose": {
       const l = c as unknown as ListeningContent;
       out.push(`Situation: ${plainText(l.context)}`, `Script:\n${script.length ? transcriptOf(script) : l.transcript}`);
@@ -224,6 +246,13 @@ export function blindView(type: StudioType, content: unknown, script: ScriptLine
       const text = g.text.replace(/\[[^\[\]]*\]/g, () => `(${++n}) ______`);
       const bank = g.wordBank ? `\nWord bank: ${[...gaps.map((x) => x.answers[0]), ...(g.distractors ?? [])].sort().join(", ")}` : "";
       return { view: `Fill each numbered blank. Item n = blank (n).\n\n${text}${bank}`, key: gaps.map((x, i) => ({ item: `Blank ${i + 1}`, answers: x.answers })) };
+    }
+    case "mcq": {
+      const qs = (c as unknown as McqContent).questions;
+      return {
+        view: `Answer each question with the letter of the answer. Item n = question n.\n\n${qs.map((q, i) => `${i + 1}. ${q.text}\n${q.options.map((o) => `${o.id.toUpperCase()}) ${o.text}`).join("\n")}`).join("\n\n")}`,
+        key: qs.map((q, i) => ({ item: `Question ${i + 1}`, answers: [q.correctOptionId.toUpperCase()] })),
+      };
     }
     case "listen_choose": {
       const l = c as unknown as ListeningContent;
@@ -341,6 +370,14 @@ export function labToDraft(type: StudioType, a: Activityish): Draft {
         }),
       };
     }
+    case "mcq":
+      return {
+        ...common,
+        questions: (c as unknown as McqContent).questions.map((q) => {
+          const right = q.options.find((o) => o.id === q.correctOptionId);
+          return { text: q.text, options: [right, ...q.options.filter((o) => o !== right)].filter(Boolean).map((o) => o!.text), explanation: q.explanation ?? "" };
+        }),
+      };
     case "true_false_ng": {
       const t = c as unknown as TfngContent;
       return { ...common, docTitle: t.docTitle, sentences: docSentences(t.text), statements: t.statements.map((s) => ({ text: s.text, answer: s.answer, evidence: s.evidence ?? -1, explanation: s.explanation ?? "" })) };
@@ -380,6 +417,7 @@ export function draftItems(type: StudioType, d: Draft): { label: string; preview
   switch (type) {
     case "fill_gaps":
       return [...arr<string>(d.lines).join("\n").matchAll(/\[([^\]]*)\]/g)].map((m, i) => ({ label: `Blank ${i + 1}`, preview: `[${m[1].split("|")[0]}]` }));
+    case "mcq":
     case "listen_choose":
       return arr<{ text: string }>(d.questions).map((q, i) => ({ label: `Question ${i + 1}`, preview: cut(q.text) }));
     case "true_false_ng":
@@ -436,6 +474,15 @@ export function mergeLab(type: StudioType, old: { content: unknown; studio: Part
         const was = ol.questions?.find((x) => sameText(x.text, q.text) && x.options.length === q.options.length && x.options.every((xo) => q.options.some((qo) => sameText(qo.text, xo.text))));
         const startS = scriptSame ? (was?.startS ?? lineTimes[lines[i]] ?? null) : null;
         return was ? { ...was, id: q.id, explanation: q.explanation, startS } : { ...q, startS };
+      });
+      break;
+    }
+    case "mcq": {
+      // A question that didn't change keeps its answers' order.
+      const was = arr<McqContent["questions"][number]>(o.questions);
+      c.questions = arr<McqContent["questions"][number]>(c.questions).map((q) => {
+        const same = was.find((x) => sameText(x.text, q.text) && x.options.length === q.options.length && x.options.every((xo) => q.options.some((qo) => sameText(qo.text, xo.text))));
+        return same ? { ...same, id: q.id, explanation: q.explanation } : q;
       });
       break;
     }

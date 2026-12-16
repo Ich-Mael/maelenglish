@@ -41,6 +41,12 @@ export const TYPE_LOOK: Record<ActivityType, { band: string; tile: string; examp
     example: "E.g. Construire sa présentation",
     perks: ["Tap the tiles in order", "Distractor tiles", "Sentence audio"],
   },
+  mcq: {
+    band: "bg-gradient-to-br from-white via-brand-soft to-white text-primary",
+    tile: "bg-brand-soft text-primary",
+    example: "E.g. Since ou for ?",
+    perks: ["One question per screen", "2 to 5 answers, shuffled", "Explanation after checking"],
+  },
   match_pairs: {
     band: "bg-gradient-to-br from-brand-soft via-brand-soft to-white text-primary",
     tile: "bg-brand-soft text-primary",
@@ -98,7 +104,7 @@ export const TYPE_LOOK: Record<ActivityType, { band: string; tile: string; examp
 };
 
 /** Types drawn on a light band (blue on white) rather than a dark one. */
-export const isLightType = (t: ActivityType) => t === "fill_gaps" || t === "sentence_builder" || t === "match_pairs" || t === "complete_words" || t === "writing_task";
+export const isLightType = (t: ActivityType) => t === "mcq" || t === "fill_gaps" || t === "sentence_builder" || t === "match_pairs" || t === "complete_words" || t === "writing_task";
 
 /** Exercises planned in the catalogue (shown as « coming next »). */
 export const COMING_NEXT = [
@@ -141,6 +147,17 @@ export function TypeArt({ type, className }: { type: ActivityType; className?: s
               <span className={cn("h-1.5 w-14 rounded-full", line)} />
             </div>
           )}
+        </div>
+      )}
+      {type === "mcq" && (
+        <div className="grid gap-1.5">
+          <span className="h-2 w-[80%] rounded-full bg-brand-deep/30" />
+          {[0, 1, 2].map((i) => (
+            <span key={i} className={cn("flex h-5 items-center gap-1.5 rounded-lg border-2 px-1.5", i === 1 ? "border-primary bg-white" : "border-primary/25 bg-white/70")}>
+              <span className={cn("size-2 rounded-full border-2", i === 1 ? "border-primary bg-primary" : "border-primary/40")} />
+              <span className={cn("h-1 rounded-full", i === 1 ? "bg-primary/50" : "bg-primary/20")} style={{ width: `${[48, 64, 40][i]}px` }} />
+            </span>
+          ))}
         </div>
       )}
       {type === "fill_gaps" && (

@@ -1,4 +1,4 @@
-import { parseGaps, sentenceText, type ActivityType, type GapsContent, type ListeningContent, type MatchContent, type SentenceContent, type TfngContent, type CompleteWordsContent, type RepeatContent, type DictationContent } from "./types";
+import { parseGaps, sentenceText, type ActivityType, type McqContent, type GapsContent, type ListeningContent, type MatchContent, type SentenceContent, type TfngContent, type CompleteWordsContent, type RepeatContent, type DictationContent } from "./types";
 import { DICTATION_PASS, phraseAccuracy, repeatPassed } from "./speech";
 import { normalizeEnglish } from "@/lib/ai/text";
 import { matchAnswer } from "./match";
@@ -17,6 +17,10 @@ export function checkItem(type: ActivityType, content: unknown, itemId: string, 
   switch (type) {
     case "listen_choose": {
       const q = (content as ListeningContent).questions.find((x) => x.id === itemId);
+      return !!q && answer === q.correctOptionId;
+    }
+    case "mcq": {
+      const q = (content as McqContent).questions.find((x) => x.id === itemId);
       return !!q && answer === q.correctOptionId;
     }
     case "fill_gaps":
@@ -63,6 +67,8 @@ export function itemIds(type: ActivityType, content: unknown): string[] {
   switch (type) {
     case "listen_choose":
       return (content as ListeningContent).questions.map((q) => q.id);
+    case "mcq":
+      return (content as McqContent).questions.map((q) => q.id);
     case "fill_gaps":
     case "listen_fill_gaps":
       return parseGaps(content as GapsContent).gaps.map((g) => g.id);

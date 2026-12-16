@@ -4,7 +4,7 @@
  * rules in `content.ts`, its editor in components/lab/editors and its player in components/lab/players.
  */
 
-export const ACTIVITY_TYPES = ["listen_choose", "fill_gaps", "listen_fill_gaps", "sentence_builder", "match_pairs", "listen_match", "true_false_ng", "complete_words", "repeat_after", "writing_task", "dictation", "role_play", "speaking_challenge"] as const;
+export const ACTIVITY_TYPES = ["listen_choose", "mcq", "fill_gaps", "listen_fill_gaps", "sentence_builder", "match_pairs", "listen_match", "true_false_ng", "complete_words", "repeat_after", "writing_task", "dictation", "role_play", "speaking_challenge"] as const;
 export type ActivityType = (typeof ACTIVITY_TYPES)[number];
 
 /** `challenge`: closes a unit (its last step, kind challenge); `practice`: an activity step practising a lesson. */
@@ -24,6 +24,12 @@ export const ACTIVITY_INFO: Record<ActivityType, { label: string; description: s
     description: "An audio clip and multiple-choice questions. At correction, the learner replays the exact passage of each answer.",
     role: "practice",
     skill: "listening",
+  },
+  "mcq": {
+    label: "Multiple choice",
+    description: "A question and 2 to 5 answers: the learner picks the right one. One question per screen, answers shuffled; the explanation is shown after checking.",
+    role: "practice",
+    skill: "language",
   },
   "fill_gaps": {
     label: "Fill the gaps",
@@ -329,7 +335,45 @@ export type DictationContent = { items: DictationItem[]; maxPlays: number };
 /** « Good morning, how can I help? » → « G___ m______, h__ c__ I h___? » (first letter, one dash per letter left). */
 export const firstLetters = (text: string) => text.replace(/[A-Za-z]+/g, (w) => w[0] + (w.length > 1 ? "_".repeat(w.length - 1) : ""));
 
-export type ActivityContent = { "listen_choose": ListeningContent; "fill_gaps": GapsContent; "listen_fill_gaps": ListenGapsContent; "sentence_builder": SentenceContent; "match_pairs": MatchContent; "listen_match": MatchContent; "true_false_ng": TfngContent; "complete_words": CompleteWordsContent; "repeat_after": RepeatContent; "writing_task": WritingTaskContent; "dictation": DictationContent; "role_play": RolePlayContent; "speaking_challenge": SpeakingChallengeContent };
+/**
+ * Multiple choice (owner request 2026-12-16): a question (English, may hold a « ___ » blank) and 2 to
+ * 5 answers, one right; optional French explanation shown after checking. Answers are shown shuffled.
+ */
+export const MCQ_MAX_OPTIONS = 5;
+export type McqQuestion = { id: string; text: string; options: { id: string; text: string }[]; correctOptionId: string; explanation: string };
+export type McqContent = { questions: McqQuestion[] };
+
+/**
+ * « Paste questions » (editor): a question line, then its answers — « * » before the right one,
+ * « - » before the others — and optionally « > » before the French explanation; a blank line
+ * between questions. Questions with fewer than 2 answers are dropped.
+ */
+export function parseMcqList(text: string, newId: () => string): McqQuestion[] {
+  const out: McqQuestion[] = [];
+  let cur: McqQuestion | null = null;
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line) {
+      cur = null;
+      continue;
+    }
+    const m = line.match(/^([*\-–>])\s*(.+)$/);
+    if (m && cur) {
+      if (m[1] === ">") cur.explanation = m[2];
+      else if (cur.options.length < MCQ_MAX_OPTIONS) {
+        const id = String.fromCharCode(97 + cur.options.length);
+        cur.options.push({ id, text: m[2] });
+        if (m[1] === "*") cur.correctOptionId = id;
+      }
+      continue;
+    }
+    cur = { id: newId(), text: line, options: [], correctOptionId: "", explanation: "" };
+    out.push(cur);
+  }
+  return out.filter((q) => q.options.length >= 2);
+}
+
+export type ActivityContent = { "mcq": McqContent; "listen_choose": ListeningContent; "fill_gaps": GapsContent; "listen_fill_gaps": ListenGapsContent; "sentence_builder": SentenceContent; "match_pairs": MatchContent; "listen_match": MatchContent; "true_false_ng": TfngContent; "complete_words": CompleteWordsContent; "repeat_after": RepeatContent; "writing_task": WritingTaskContent; "dictation": DictationContent; "role_play": RolePlayContent; "speaking_challenge": SpeakingChallengeContent };
 
 /**
  * AI role-play (spec §5 AIC-01–04): the AI plays `aiRole` (in English, never shown as is to the

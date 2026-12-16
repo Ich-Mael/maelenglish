@@ -6,13 +6,14 @@ import type { ActivityType } from "@/lib/lab/types";
 import type { Setting, Variety } from "./charter";
 
 /** Lab types the Studio can generate (phase 1). */
-export const STUDIO_TYPES = ["fill_gaps", "listen_choose", "true_false_ng", "match_pairs", "dictation", "writing_task", "role_play"] as const satisfies readonly ActivityType[];
+export const STUDIO_TYPES = ["fill_gaps", "mcq", "listen_choose", "true_false_ng", "match_pairs", "dictation", "writing_task", "role_play"] as const satisfies readonly ActivityType[];
 export type StudioType = (typeof STUDIO_TYPES)[number];
 export const isStudioType = (t: unknown): t is StudioType => STUDIO_TYPES.includes(t as StudioType);
 
 /** What « number of items » means for each type, its default and its range. */
 export const ITEM_COUNT: Record<StudioType, { label: string; dflt: number; min: number; max: number } | null> = {
   fill_gaps: { label: "Blanks", dflt: 10, min: 3, max: 25 },
+  mcq: { label: "Questions", dflt: 8, min: 3, max: 20 },
   listen_choose: { label: "Questions", dflt: 5, min: 2, max: 10 },
   true_false_ng: { label: "Statements", dflt: 6, min: 3, max: 12 },
   match_pairs: { label: "Pairs", dflt: 8, min: 4, max: 16 },

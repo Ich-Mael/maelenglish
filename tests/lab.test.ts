@@ -8,7 +8,7 @@ import * as content from "@/lib/admin/content";
 import * as lab from "@/lib/lab/service";
 import { can } from "@/lib/admin/permissions";
 import { cleanContent, contentProblem } from "@/lib/lab/content";
-import { parseTime, formatTime, parseGaps, lineOfGap, autoBlank, docSentences, firstLetters, matchScreens, sentenceText, sentenceTiles } from "@/lib/lab/types";
+import { parseMcqList, parseTime, formatTime, parseGaps, lineOfGap, autoBlank, docSentences, firstLetters, matchScreens, sentenceText, sentenceTiles } from "@/lib/lab/types";
 import { gradeActivity } from "@/lib/lab/grade";
 import { partnerColumn } from "@/components/lab/shell/shuffle";
 import { SELF_OK, SELF_REDO, phraseAccuracy } from "@/lib/lab/speech";
@@ -350,5 +350,45 @@ describe("Labo", () => {
       ["q2", 2, true],
     ]);
     expect(await LabAttempt.countDocuments({ activityId: a._id })).toBe(3);
+  });
+});
+
+describe("multiple choice (pure)", () => {
+  const raw = {
+    json: JSON.stringify({
+      questions: [
+        { id: "m1", text: "She has worked here ___ 2019.", options: [{ id: "a", text: "since" }, { id: "b", text: "for" }, { id: "c", text: "" }], correctOptionId: "a", explanation: "Point de départ." },
+        { id: "m1", text: "Could you ___ me the report?", options: [{ id: "a", text: "send" }, { id: "b", text: "sending" }], correctOptionId: "z" },
+      ],
+    }),
+  };
+
+  it("cleans questions (empty answers dropped, duplicate ids renamed, unknown right answer cleared) and says what's missing", () => {
+    const c = cleanContent("mcq", raw);
+    expect(c.questions[0].options.map((o) => o.text)).toEqual(["since", "for"]);
+    expect(c.questions[1].id).not.toBe("m1");
+    expect(c.questions[1].correctOptionId).toBe("");
+    expect(contentProblem("mcq", c)).toBe("Question 2: tick the correct answer.");
+    expect(contentProblem("mcq", { questions: [] })).toBe("Add at least one question.");
+    const same = cleanContent("mcq", { questions: [{ text: "Q?", options: [{ id: "a", text: "Yes" }, { id: "b", text: "yes" }], correctOptionId: "a" }] });
+    expect(contentProblem("mcq", same)).toBe("Question 1: two answers are the same.");
+    c.questions[1].correctOptionId = "a";
+    expect(contentProblem("mcq", c)).toBeNull();
+  });
+
+  it("grades the first-try answers", () => {
+    const c = cleanContent("mcq", raw);
+    c.questions[1].correctOptionId = "a";
+    const g = gradeActivity("mcq", c, { [c.questions[0].id]: "a", [c.questions[1].id]: "b" });
+    expect([g.score, g.items.map((i) => i.correct)]).toEqual([50, [true, false]]);
+  });
+
+  it("« Paste questions »: * right answer, - others, > explanation; a question needs 2 answers", () => {
+    let n = 0;
+    const qs = parseMcqList("She has worked here ___ 2019.\n- for\n* since\n> Point de départ.\n\nLonely question\n* yes\n\nCould you ___ it?\n* send\n- sending", () => `x${++n}`);
+    expect(qs.map((q) => [q.text, q.options.map((o) => o.text), q.correctOptionId, q.explanation])).toEqual([
+      ["She has worked here ___ 2019.", ["for", "since"], "b", "Point de départ."],
+      ["Could you ___ it?", ["send", "sending"], "a", ""],
+    ]);
   });
 });

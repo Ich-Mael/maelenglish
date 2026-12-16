@@ -4,7 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { Activity, AiUsage, Media, StudioCharter, StudioRun, StudioSnapshot } from "@/models";
 import { DEFAULT_CHARTER, cleanCharter, forbiddenHits } from "@/lib/studio/charter";
 import { FakeStudioAi, setStudioAiForTests, type StudioAi } from "@/lib/studio/ai";
-import { OUTPUT, blindView, compareAnswers, labToDraft, type Draft } from "@/lib/studio/schemas";
+import { OUTPUT, blindView, compareAnswers, labToDraft, toLab, type Draft } from "@/lib/studio/schemas";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { applyFix, audioOutdated, chooseSetting, createVariant, currentCharter, editTargets, generateActivity, generateSeries, generateStudioAudio, ignoreIssue, listSnapshots, recheck, restoreSnapshot, reviseActivity, saveCharter, saveScript, saveSpeakers, suggestVoices, targetsFor, usage } from "@/lib/studio/service";
 import { updateActivity } from "@/lib/lab/service";
@@ -59,6 +59,17 @@ describe("answer-key check (pure)", () => {
     expect(b.view).toContain("(1) ______");
     expect(b.view).not.toMatch(/\bam\b|meet/);
     expect(compareAnswers(b.key, [{ item: 1, answer: "'m", alsoDefensible: [], note: "" }, { item: 2, answer: "Meet.", alsoDefensible: [], note: "" }])).toEqual([]);
+  });
+
+  it("multiple choice: the AI's right-first answers are shuffled and the key follows them", () => {
+    const draft = { title: "T", instructions: "", maelTip: "", durationMin: 5, country: "BF", city: "", questions: Array.from({ length: 12 }, (_, i) => ({ text: `Q${i}?`, options: ["right", "w1", "w2", "w3"], explanation: "" })) };
+    const { content } = toLab("mcq", draft);
+    const qs = (content as { questions: { options: { id: string; text: string }[]; correctOptionId: string }[] }).questions;
+    expect(qs.every((q) => q.options.find((o) => o.id === q.correctOptionId)?.text === "right")).toBe(true);
+    expect(new Set(qs.map((q) => q.correctOptionId)).size).toBeGreaterThan(1);
+    const b = blindView("mcq", content, [])!;
+    expect(b.view).not.toContain("*");
+    expect(b.key[0].answers).toEqual([qs[0].correctOptionId.toUpperCase()]);
   });
 
   it("matching pairs: the right side is shuffled and the key follows it", () => {

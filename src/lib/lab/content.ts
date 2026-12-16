@@ -1,7 +1,7 @@
 import { normalizeRich, plainText } from "@/lib/rich-text";
 import { Types } from "mongoose";
 import { videoSource } from "@/lib/learn/media";
-import { MAX_PLAYS, MAX_SECONDS, PREP_SECONDS, PROMPT_TYPES, SENTENCE_AUDIO_WHEN, MATCH_PER_SCREEN, TFNG_ANSWERS, docSentences, type CompleteWordsContent, type RepeatContent, type WritingTaskContent, WRITING_MIN_WORDS, WRITING_MAX_WORDS, type DictationContent, DICTATION_PLAYS, type RolePlayContent, type RolePlayImage, MAX_ROLEPLAY_IMAGES, ROLEPLAY_MINUTES, ROLEPLAY_DIFFICULTIES, type TfngAnswer, type TfngContent, type TfngStatement, sentenceTiles, type MatchContent, type MatchPair, type PromptType, type SentenceContent, type SentenceItem, type ActivityContent, type ActivityType, type SpeakingChallengeContent, type ListeningContent, type ListeningQuestion, type GapsContent, type ListenGapsContent, GAP_HINTS, parseGaps } from "./types";
+import { MAX_PLAYS, MAX_SECONDS, MCQ_MAX_OPTIONS, type McqContent, PREP_SECONDS, PROMPT_TYPES, SENTENCE_AUDIO_WHEN, MATCH_PER_SCREEN, TFNG_ANSWERS, docSentences, type CompleteWordsContent, type RepeatContent, type WritingTaskContent, WRITING_MIN_WORDS, WRITING_MAX_WORDS, type DictationContent, DICTATION_PLAYS, type RolePlayContent, type RolePlayImage, MAX_ROLEPLAY_IMAGES, ROLEPLAY_MINUTES, ROLEPLAY_DIFFICULTIES, type TfngAnswer, type TfngContent, type TfngStatement, sentenceTiles, type MatchContent, type MatchPair, type PromptType, type SentenceContent, type SentenceItem, type ActivityContent, type ActivityType, type SpeakingChallengeContent, type ListeningContent, type ListeningQuestion, type GapsContent, type ListenGapsContent, GAP_HINTS, parseGaps } from "./types";
 
 /** Role-play pictures: from the editor (a JSON string) or an import (an array); invalid ones dropped. */
 function rolePlayImages(v: unknown): RolePlayImage[] {
@@ -73,6 +73,22 @@ function cleanListening(r: Record<string, unknown>): ListeningContent {
     maxPlays: pick(MAX_PLAYS, j.maxPlays, 0),
     questions,
   };
+}
+
+function cleanMcq(r: Record<string, unknown>): McqContent {
+  const j = typeof r.json === "string" ? parseJson(r.json) : r;
+  const seen = new Set<string>();
+  const questions = (Array.isArray(j.questions) ? j.questions : []).slice(0, 30).map((q: Record<string, unknown>, i: number) => {
+    const options = (Array.isArray(q.options) ? q.options : [])
+      .slice(0, MCQ_MAX_OPTIONS)
+      .map((o: Record<string, unknown>, k: number) => ({ id: safeId(o?.id, String.fromCharCode(97 + k)), text: str(o?.text, 300) }))
+      .filter((o) => o.text);
+    let id = safeId(q.id, `m${i + 1}`);
+    if (seen.has(id)) id = `m${i + 1}${rid()}`;
+    seen.add(id);
+    return { id, text: str(q.text, 500), options, correctOptionId: options.some((o) => o.id === q.correctOptionId) ? String(q.correctOptionId) : "", explanation: str(q.explanation, 1000) };
+  });
+  return { questions };
 }
 
 function cleanGaps(r: Record<string, unknown>): GapsContent {
@@ -236,6 +252,8 @@ export function cleanContent<T extends ActivityType>(type: T, raw: unknown): Act
   switch (type) {
     case "listen_choose":
       return cleanListening(r) as ActivityContent[T];
+    case "mcq":
+      return cleanMcq(r) as ActivityContent[T];
     case "fill_gaps":
       return cleanGaps(r) as ActivityContent[T];
     case "listen_fill_gaps":
@@ -367,6 +385,17 @@ export function contentProblem(type: ActivityType, content: unknown): string | n
       for (const [i, q] of c.questions.entries()) {
         if (!q.text) return `Question ${i + 1}: write the question.`;
         if (q.options.length < 2) return `Question ${i + 1}: give at least 2 answers.`;
+        if (!q.correctOptionId) return `Question ${i + 1}: tick the correct answer.`;
+      }
+      return null;
+    }
+    case "mcq": {
+      const qs = (content as Partial<McqContent>).questions ?? [];
+      if (!qs.length) return "Add at least one question.";
+      for (const [i, q] of qs.entries()) {
+        if (!q.text) return `Question ${i + 1}: write the question.`;
+        if (q.options.length < 2) return `Question ${i + 1}: give at least 2 answers.`;
+        if (new Set(q.options.map((o) => o.text.trim().toLowerCase())).size < q.options.length) return `Question ${i + 1}: two answers are the same.`;
         if (!q.correctOptionId) return `Question ${i + 1}: tick the correct answer.`;
       }
       return null;

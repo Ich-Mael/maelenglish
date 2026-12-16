@@ -7,13 +7,14 @@ import { actorOf, requireStaff } from "@/lib/admin/context";
 import { can } from "@/lib/admin/permissions";
 import { contentMediaUrl } from "@/lib/media";
 import { contentProblem } from "@/lib/lab/content";
-import { ACTIVITY_INFO, type ActivityType, type ListeningContent, type GapsContent, type ListenGapsContent, type SentenceContent, type MatchContent, type TfngContent, type CompleteWordsContent, type RepeatContent, type WritingTaskContent, type DictationContent, type RolePlayContent, isActivityType } from "@/lib/lab/types";
+import { ACTIVITY_INFO, type ActivityType, type ListeningContent, type GapsContent, type ListenGapsContent, type SentenceContent, type MatchContent, type TfngContent, type McqContent, type CompleteWordsContent, type RepeatContent, type WritingTaskContent, type DictationContent, type RolePlayContent, isActivityType } from "@/lib/lab/types";
 import { Activity, type ActivityDoc } from "@/models";
 import { ListeningPlayer } from "@/components/lab/players/listening-player";
 import { GapsPlayer } from "@/components/lab/players/gaps-player";
 import { SentencePlayer } from "@/components/lab/players/sentence-player";
 import { MatchPlayer } from "@/components/lab/players/match-player";
 import { TfngPlayer } from "@/components/lab/players/tfng-player";
+import { McqPlayer } from "@/components/lab/players/mcq-player";
 import { CompleteWordsPlayer } from "@/components/lab/players/complete-words-player";
 import { RepeatPlayer } from "@/components/lab/players/repeat-player";
 import { WritingPlayer } from "@/components/lab/players/writing-player";
@@ -142,6 +143,12 @@ async function Preview({ params }: { params: Promise<{ activityId: string }> }) 
     body = (
       <div lang="fr" className="[--checkbar-bottom:0px]">
         <CompleteWordsPlayer preview title={a.title} level={a.level ?? ""} skills={a.skills ?? []} instructions={a.instructions ?? ""} maelTip={a.maelTip ?? ""} content={cw} audioUrl={audioUrl} courseHref={back} nextHref={back} />
+      </div>
+    );
+  } else if (type === "mcq") {
+    body = (
+      <div lang="fr" className="[--checkbar-bottom:0px]">
+        <McqPlayer preview title={a.title} level={a.level ?? ""} skills={a.skills ?? []} instructions={a.instructions ?? ""} maelTip={a.maelTip ?? ""} content={a.content as McqContent} courseHref={back} nextHref={back} />
       </div>
     );
   } else if (type === "true_false_ng") {

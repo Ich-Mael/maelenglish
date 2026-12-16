@@ -8,7 +8,7 @@ import { courseAccess, courseTree } from "@/lib/learn/queries";
 import { coursePath, examPath, stepPath } from "@/lib/learn/paths";
 import { stepAfter, stepBefore } from "@/lib/learn/sequence";
 import { ChallengeSubmission, User, WritingSubmission, type ActivityDoc, type ChallengeSubmissionDoc, type WritingSubmissionDoc } from "@/models";
-import type { GapsContent, ListenGapsContent, ListeningContent, MatchContent, SentenceContent, SpeakingChallengeContent, TfngContent, CompleteWordsContent, RepeatContent, WritingTaskContent, DictationContent, RolePlayContent } from "@/lib/lab/types";
+import type { GapsContent, ListenGapsContent, ListeningContent, MatchContent, SentenceContent, SpeakingChallengeContent, TfngContent, McqContent, CompleteWordsContent, RepeatContent, WritingTaskContent, DictationContent, RolePlayContent } from "@/lib/lab/types";
 import { cleanLessonContent } from "@/lib/course/lesson-content";
 import { feedbackAudioUrl, mediaUrlFor } from "@/lib/media";
 import { AccessProblem, formatDate } from "./ui";
@@ -28,6 +28,7 @@ import { GapsPlayer } from "@/components/lab/players/gaps-player";
 import { SentencePlayer } from "@/components/lab/players/sentence-player";
 import { MatchPlayer } from "@/components/lab/players/match-player";
 import { TfngPlayer } from "@/components/lab/players/tfng-player";
+import { McqPlayer } from "@/components/lab/players/mcq-player";
 import { CompleteWordsPlayer } from "@/components/lab/players/complete-words-player";
 import { RepeatPlayer } from "@/components/lab/players/repeat-player";
 import { DictationPlayer } from "@/components/lab/players/dictation-player";
@@ -540,6 +541,30 @@ export async function activityPlayer(activity: ActivityDoc, ctx: PlayerCtx): Pro
             maelTip={activity.maelTip ?? ""}
             content={cw}
             audioUrl={cwAudio ?? null}
+            courseHref={ctx.courseHref}
+            nextHref={ctx.nextHref}
+            readOnly={ctx.readOnly}
+          />
+        </div>
+      </div>
+    );
+  }
+  if (activity.type === "mcq") {
+    return (
+      <div className="mx-auto grid max-w-2xl gap-4">
+        {ctx.header}
+        <div>
+          <McqPlayer
+            courseId={ctx.courseId}
+            stepId={ctx.stepId}
+            passScore={ctx.passScore}
+            lessonHref={ctx.lessonHref}
+            title={activity.title}
+            level={activity.level ?? ""}
+            skills={activity.skills ?? []}
+            instructions={activity.instructions ?? ""}
+            maelTip={activity.maelTip ?? ""}
+            content={activity.content as McqContent}
             courseHref={ctx.courseHref}
             nextHref={ctx.nextHref}
             readOnly={ctx.readOnly}
