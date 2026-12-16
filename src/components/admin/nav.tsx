@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { BookOpen, ClipboardCheck, Ruler, Cpu, FlaskConical, Gauge, Inbox, LayoutDashboard, Stethoscope, MessagesSquare, Mic, Users, BookMarked, GraduationCap, Wallet, Rocket } from "lucide-react";
+import { BookOpen, ClipboardCheck, Ruler, Cpu, FlaskConical, Gauge, Inbox, LayoutDashboard, Stethoscope, MessagesSquare, Mic, Users, BookMarked, GraduationCap, Wallet, Rocket, Sparkles } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth/dal";
 import { can } from "@/lib/admin/permissions";
 
@@ -16,6 +16,7 @@ export async function AdminNav({ mobile }: { mobile?: boolean }) {
     { href: "/admin/utilisateurs", label: "Users", icon: Users, show: can.manageUsers(a) },
     { href: "/admin/cours", label: "Courses", icon: BookOpen, show: true },
     { href: "/admin/labo", label: "Lab", icon: FlaskConical, show: can.useLab(a) },
+    { href: "/admin/studio", label: "Content Studio", icon: Sparkles, show: can.useStudio(a) },
     { href: "/admin/story", label: "Story Mode", icon: BookMarked, show: can.editStory(a) },
     { href: "/admin/coaching", label: "Coaching", icon: GraduationCap, show: a.role !== "user" },
     { href: "/admin/corrections", label: "Grading", icon: ClipboardCheck, show: a.role !== "account-manager" },

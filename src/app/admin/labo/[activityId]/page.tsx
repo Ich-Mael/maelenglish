@@ -13,6 +13,7 @@ import { Activity, Course, Module, Step, Unit, type ActivityDoc, type CourseDoc 
 import { Card, Checkbox, EmptyState, Input, PageHeader, btn, inputCls } from "@/components/admin/ui";
 import { ActionButton, AdminForm, Submit } from "@/components/admin/forms";
 import { ActivityFields } from "@/components/lab/editors";
+import { StudioPanel } from "@/components/admin/studio/studio-panel";
 import { MetaFields } from "@/components/lab/meta-fields";
 import { ACTIVITY_ICON } from "@/components/lab/type-icon";
 import { SKILL_NAME, TYPE_LOOK, TypeArt, isLightType } from "@/components/lab/type-style";
@@ -112,7 +113,8 @@ async function ActivityAdmin({ params, searchParams }: { params: Promise<{ activ
       )}
 
       <Card title="Content" description={info.description}>
-        <AdminForm action={saveActivityAction}>
+        {/* Keyed on the last change: the editors show what the Content Studio panel below wrote. */}
+        <AdminForm key={String(activity.updatedAt ? new Date(activity.updatedAt).getTime() : "")} action={saveActivityAction}>
           <input type="hidden" name="activityId" value={activityId} />
           <Input label="Title" name="title" defaultValue={activity.title} required />
           <ActivityFields type={type} content={activity.content} />
@@ -124,6 +126,8 @@ async function ActivityAdmin({ params, searchParams }: { params: Promise<{ activ
           </div>
         </AdminForm>
       </Card>
+
+      <StudioPanel activity={activity} />
 
       <Card
         title="Used in"

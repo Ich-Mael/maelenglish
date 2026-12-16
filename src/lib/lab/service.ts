@@ -5,6 +5,7 @@ import { AdminError } from "@/lib/admin/errors";
 import { isActivityType, type ActivityType } from "./types";
 import { cleanContent, contentProblem } from "./content";
 import { cleanMeta } from "./meta";
+import { audioOutdated, snapshotActivity } from "@/lib/studio/service";
 
 /* Labo service (framework-free; permission checks happen in the actions). Activities are reusable:
  * one activity can be placed in several units; editing it changes it everywhere. */
@@ -49,6 +50,10 @@ export async function updateActivity(activityId: string, data: ActivityInput, ac
   const content = data.content === undefined ? a.content : cleanContent(type, data.content);
   const problem = contentProblem(type, content);
   if (data.ready && problem) throw new AdminError(`${problem} (required to mark the activity as ready)`);
+  // A Content Studio listening whose script changed since its audio was made (spec §6.6).
+  if (data.ready && audioOutdated({ type, content, studio: a.get("studio") })) throw new AdminError("The audio no longer matches the script: generate it again in the Content Studio panel below.");
+  // Content Studio activities keep a history of their drafts (restorable in the Studio panel).
+  if (a.get("studio")) await snapshotActivity(a.toObject() as ActivityDoc, "Before a save in the Lab", actorId).catch((e) => console.error("[studio] snapshot", e));
   const renamed = a.title !== data.title.trim();
   a.title = data.title.trim();
   const meta = cleanMeta(data);
@@ -70,7 +75,7 @@ export async function updateActivity(activityId: string, data: ActivityInput, ac
 export async function duplicateActivity(activityId: string, actorId: string): Promise<ActivityDoc> {
   const a = await Activity.findById(oid(activityId)).lean<ActivityDoc>();
   if (!a) throw new AdminError("Activity not found.");
-  const copy = await Activity.create({ type: a.type, title: `${a.title} (copy)`, level: a.level, skills: a.skills, theme: a.theme, durationMin: a.durationMin, instructions: a.instructions, maelTip: a.maelTip, tags: a.tags, content: a.content, status: "draft", createdBy: actorId, updatedBy: actorId });
+  const copy = await Activity.create({ type: a.type, title: `${a.title} (copy)`, level: a.level, skills: a.skills, theme: a.theme, durationMin: a.durationMin, instructions: a.instructions, maelTip: a.maelTip, tags: a.tags, content: a.content, context: a.context, status: "draft", createdBy: actorId, updatedBy: actorId });
   return copy.toObject() as ActivityDoc;
 }
 

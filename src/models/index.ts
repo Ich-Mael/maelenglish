@@ -25,3 +25,4 @@ export * from "./Coaching";
 export * from "./Payment";
 export * from "./GapPractice";
 export * from "./Placement";
+export * from "./Studio";

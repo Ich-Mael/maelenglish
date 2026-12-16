@@ -23,6 +23,18 @@ const activitySchema = new Schema(
     tags: { type: [String], default: [] },
     status: { type: String, enum: ["draft", "ready"], default: "draft" },
     content: { type: Schema.Types.Mixed, default: () => ({}) },
+    // Context tags (Content Studio charter, src/lib/studio/charter.ts): setting, country (ISO code),
+    // city, English variety, and the free topic. Set on generation, editable on the activity page.
+    context: {
+      setting: { type: String, default: "" },
+      country: { type: String, default: "" },
+      city: { type: String, default: "" },
+      variety: { type: String, default: "" },
+      topic: { type: String, default: "" },
+    },
+    // Content Studio details (src/lib/studio/service.ts): charter version, generation parameters,
+    // listening script + voices, the checks and the warnings ignored. null = not made in the Studio.
+    studio: { type: Schema.Types.Mixed, default: null },
     createdBy: { type: Schema.Types.ObjectId, ref: "User", default: null },
     updatedBy: { type: Schema.Types.ObjectId, ref: "User", default: null },
   },

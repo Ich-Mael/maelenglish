@@ -32,6 +32,9 @@ export const can = {
   editContent: (a: Actor, c: CourseLike) => isAdmin(a) || (isTeacher(a) && teaches(a, c)),
   /** Labo (reusable practice activities): admins and teachers. Adding one to a unit also needs `editContent` on its course. */
   useLab: (a: Actor) => isAdmin(a) || isTeacher(a),
+  /** Content Studio (AI drafts of Lab activities): same people as the Lab; the context charter: admins. */
+  useStudio: (a: Actor) => isAdmin(a) || isTeacher(a),
+  manageStudio: (a: Actor) => isAdmin(a),
   /** Story Mode: create, publish, price and delete seasons (admins); edit seasons and episodes (also coaches / instructors). */
   manageStory: (a: Actor) => isAdmin(a),
   editStory: (a: Actor) => isAdmin(a) || isTeacher(a),
