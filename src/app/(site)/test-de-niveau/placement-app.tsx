@@ -21,6 +21,7 @@ import {
   loadPlacementAction,
   prefillAction,
   readAloudAction,
+  repeatAction,
   selfAssessmentAction,
   startCallAction,
   startPlacementAction,
@@ -42,6 +43,9 @@ import { cn } from "cn";
  * Two versions (owner decision 2026-12-12), chosen on the welcome screen: Free (the written test →
  * the level and score) and Premium (details asked first, paid online or opened with an access code;
  * + the speaking part, the detailed feedback and a 3-month roadmap from a coach).
+ * Level versions (owner decision 2026-12-16): the details form asks the person's level — general (A1 →
+ * C1), intermediate, upper-intermediate — when more than one version is ready; « Écoutez et répétez »
+ * follows the pronunciation part in every test (sentences heard, then repeated: speech recognition).
  */
 
 const LiveCall = dynamic(() => import("@/components/conversation/live-call"), {
@@ -69,6 +73,7 @@ type Phase =
   | { k: "transition"; section: Section }
   | { k: "unit"; unit: UnitId }
   | { k: "timeup"; next: Phase }
+  | { k: "repeat" }
   | { k: "lead" }
   | { k: "speaking" }
   | { k: "read" }
@@ -78,6 +83,8 @@ type Phase =
 
 type Saved = { token: string; plays?: Record<string, number>; done?: boolean; premium?: boolean };
 export type PremiumOfferView = { priceFcfa: number; online: boolean };
+/** A level version the person can choose (only the ready ones, from the server). */
+export type FormOption = { id: string; label: string; hint: string };
 const fcfa = (n: number) => `${new Intl.NumberFormat("fr-FR").format(n).replace(/[  ]/g, " ")} FCFA`;
 const load = (): Saved | null => {
   try {
@@ -125,12 +132,13 @@ function phaseFrom(st: AttemptState): Phase {
     if (!s) return u === "grammar" ? { k: "transition", section: "grammar" } : u === "vocabulary" ? { k: "transition", section: "vocabulary" } : u === "L1" ? { k: "transition", section: "listening" } : u === "pron" ? { k: "transition", section: "pron" } : { k: "unit", unit: u };
     if (!s.submitted) return { k: "unit", unit: u };
   }
+  if (st.bank.repeat.length && !st.repeatDone) return { k: "repeat" };
   return { k: "lead" };
 }
 
 const recognitionSupported = () => typeof window !== "undefined" && !!((window as unknown as { SpeechRecognition?: unknown }).SpeechRecognition ?? (window as unknown as { webkitSpeechRecognition?: unknown }).webkitSpeechRecognition);
 
-export function PlacementApp({ diagnosticOn, offer, staff }: { diagnosticOn: boolean; offer: PremiumOfferView; staff: boolean }) {
+export function PlacementApp({ diagnosticOn, offer, staff, forms }: { diagnosticOn: boolean; offer: PremiumOfferView; staff: boolean; forms: FormOption[] }) {
   const [phase, setPhase] = useState<Phase>({ k: "intro" });
   const [token, setToken] = useState("");
   const [state, setState] = useState<AttemptState | null>(null);
@@ -283,7 +291,8 @@ export function PlacementApp({ diagnosticOn, offer, staff }: { diagnosticOn: boo
     start(async () => {
       await submitUnitAction(token, unit);
       setState((s) => (s ? { ...s, units: { ...s.units, [unit]: { ...s.units[unit]!, submitted: true, timedOut } } } : s));
-      const next = nextAfter(unit);
+      // After the pronunciation part: « Écoutez et répétez » when the version has sentences with audio.
+      const next: Phase = unit === "pron" && state?.bank.repeat.length && !state.repeatDone ? { k: "repeat" } : nextAfter(unit);
       go(timedOut ? { k: "timeup", next } : next);
     });
 
@@ -328,7 +337,7 @@ export function PlacementApp({ diagnosticOn, offer, staff }: { diagnosticOn: boo
           </div>
         )}
         {error && <p className="font-semibold text-coral-dark">{error}</p>}
-        <FreeStart onOpened={freeOpened} />
+        <FreeStart forms={forms} onOpened={freeOpened} />
       </div>
     );
 
@@ -336,6 +345,7 @@ export function PlacementApp({ diagnosticOn, offer, staff }: { diagnosticOn: boo
     return (
       <div ref={top} className="scroll-mt-24">
         <PremiumStart
+          forms={forms}
           offer={offer}
           staff={staff}
           pendingToken={saved?.premium && !saved.done ? saved.token : undefined}
@@ -374,7 +384,7 @@ export function PlacementApp({ diagnosticOn, offer, staff }: { diagnosticOn: boo
           {error}
         </p>
       )}
-      {phase.k === "check" && <SoundCheck onOk={() => go({ k: "self", step: 0 })} />}
+      {phase.k === "check" && <SoundCheck clips={bank.clips.map((c) => c.audio)} onOk={() => go({ k: "self", step: 0 })} />}
       {phase.k === "self" && (
         <SelfAssessment
           step={phase.step}
@@ -449,6 +459,27 @@ export function PlacementApp({ diagnosticOn, offer, staff }: { diagnosticOn: boo
       {phase.k === "unit" && phase.unit === "pron" && (
         <PronUnit token={token} items={bank.pron.items} started={state.units.pron} offset={offset} answers={answers} onStarted={unitStarted} onPick={pick} onFinish={(timedOut) => finishUnit("pron", timedOut)} onError={setError} pending={pending} />
       )}
+      {phase.k === "repeat" && (
+        <SpeakSentences
+          key="repeat"
+          title="Écoutez et répétez"
+          intro="Écoutez chaque phrase, puis appuyez sur le micro et répétez-la. Vous pouvez la réécouter avant de parler."
+          sentences={bank.repeat.map((r) => r.text)}
+          audio={bank.repeat.map((r) => audioSrc(`R-${r.id}`))}
+          submit={(heard) => repeatAction(token, heard)}
+          onDone={() => {
+            setState((s) => (s ? { ...s, repeatDone: true } : s));
+            go({ k: "lead" });
+          }}
+          onSkip={() =>
+            start(async () => {
+              await repeatAction(token, []);
+              setState((s) => (s ? { ...s, repeatDone: true } : s));
+              go({ k: "lead" });
+            })
+          }
+        />
+      )}
       {phase.k === "lead" && state.tier === "premium" && (
         <WrittenDone
           token={token}
@@ -520,7 +551,7 @@ export function PlacementApp({ diagnosticOn, offer, staff }: { diagnosticOn: boo
 
 function Steps({ phase, steps }: { phase: Phase; steps: string[] }) {
   const at =
-    phase.k === "transition" ? ({ grammar: 0, vocabulary: 1, listening: 2, pron: 2 } as const)[phase.section] : phase.k === "unit" ? (phase.unit === "grammar" ? 0 : phase.unit === "vocabulary" ? 1 : 2) : ["lead", "speaking", "read", "call"].includes(phase.k) ? 3 : -1;
+    phase.k === "transition" ? ({ grammar: 0, vocabulary: 1, listening: 2, pron: 2 } as const)[phase.section] : phase.k === "unit" ? (phase.unit === "grammar" ? 0 : phase.unit === "vocabulary" ? 1 : 2) : phase.k === "repeat" ? 2 : ["lead", "speaking", "read", "call"].includes(phase.k) ? 3 : -1;
   return (
     <ol className="flex flex-wrap gap-x-3 gap-y-1 text-sm font-semibold" aria-label="Parties du test">
       {steps.map((s, i) => (
@@ -563,20 +594,20 @@ function Timer({ deadlineAt, offset, onExpire }: { deadlineAt: number; offset: n
   );
 }
 
-function SoundCheck({ onOk }: { onOk: () => void }) {
+function SoundCheck({ clips, onOk }: { clips: string[]; onOk: () => void }) {
   const [help, setHelp] = useState(false);
   const [played, setPlayed] = useState(false);
   const audio = useRef<HTMLAudioElement | null>(null);
   // Preload the listening clips in the background while the person reads on.
   useEffect(() => {
-    const els = CLIP_IDS.map((id) => {
+    const els = clips.map((key) => {
       const a = new Audio();
       a.preload = "auto";
-      a.src = audioSrc(id);
+      a.src = audioSrc(key);
       return a;
     });
     return () => els.forEach((a) => (a.src = ""));
-  }, []);
+  }, [clips]);
   const play = () => {
     audio.current ??= new Audio(audioSrc("check"));
     audio.current.currentTime = 0;
@@ -910,7 +941,7 @@ function PlayButton({ getAudio, playsKey, label, max = 2, onPlays }: { getAudio:
 type Started = { deadlineAt: number; submitted: boolean } | undefined;
 
 function ClipUnit({ token, clip, index, started, offset, answers, onStarted, onPick, onFinish, onError, pending }: { token: string; clip: PublicBank["clips"][number]; index: number; started: Started; offset: number; answers: Record<string, string>; onStarted: (u: UnitId, d: number, n: number) => void; onPick: (id: string, v: string, meta?: { ms?: number; plays?: number }) => void; onFinish: (timedOut: boolean) => void; onError: (e: string) => void; pending: boolean }) {
-  const audio = useLoadedAudio([audioSrc(clip.id)]);
+  const audio = useLoadedAudio([audioSrc(clip.audio)]);
   const [busy, start] = useTransition();
   const [confirm, setConfirm] = useState(false);
   const [plays, setPlays] = useState(() => playsOf(clip.id));
@@ -1127,16 +1158,41 @@ const Privacy = () => (
 );
 
 /** The free test (owner decision 2026-12-15): the person's details first, then the test — nothing about Premium here. */
-function FreeStart({ onOpened }: { onOpened: (token: string, st: AttemptState, email: string) => void }) {
+/**
+ * « Quel est votre niveau aujourd'hui ? » (owner decision 2026-12-16): the version of the test, shown when
+ * more than one is ready. « Débutant ou je ne sais pas » = the general test (A1 → C1).
+ */
+function LevelPicker({ forms, value, onChange, bad }: { forms: FormOption[]; value: string; onChange: (id: string) => void; bad: boolean }) {
+  if (forms.length < 2) return null;
+  return (
+    <fieldset className="grid gap-2" aria-invalid={bad}>
+      <legend className="mb-2 font-semibold text-brand-deep">{fr("Votre niveau d'anglais aujourd'hui")}</legend>
+      <p className="-mt-1 mb-1 text-sm text-muted-foreground">{fr("Vous passerez le test qui correspond à votre niveau.")}</p>
+      {forms.map((f) => (
+        <label key={f.id} className={cn("flex cursor-pointer items-start gap-3 rounded-2xl border-2 bg-white p-4 transition-colors", value === f.id ? "border-primary bg-brand-soft/60" : bad ? "border-coral" : "border-border hover:border-primary/40")}>
+          <input type="radio" name="level" value={f.id} checked={value === f.id} onChange={() => onChange(f.id)} className="mt-1 size-5 shrink-0 accent-[var(--color-primary)]" />
+          <span>
+            <strong className="block text-brand-deep">{fr(f.label)}</strong>
+            <span className="text-sm text-muted-foreground">{fr(f.hint)}</span>
+          </span>
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
+function FreeStart({ forms, onOpened }: { forms: FormOption[]; onOpened: (token: string, st: AttemptState, email: string) => void }) {
   const { v, setV, diagToken } = useLead();
+  const [form, setForm] = useState(forms.length < 2 ? "general" : "");
   const [error, setError] = useState<{ text: string; field?: string } | null>(null);
   const [pending, start] = useTransition();
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!form) return setError({ text: "Choisissez votre niveau d'anglais.", field: "level" });
     start(async () => {
       setError(null);
       const q = new URLSearchParams(window.location.search);
-      const r = await startPlacementAction({ source: q.get("utm_source") ?? "", medium: q.get("utm_medium") ?? "", campaign: q.get("utm_campaign") ?? "" }, v, diagToken.current || undefined);
+      const r = await startPlacementAction({ source: q.get("utm_source") ?? "", medium: q.get("utm_medium") ?? "", campaign: q.get("utm_campaign") ?? "" }, v, diagToken.current || undefined, form);
       if (!r.ok) return setError({ text: r.error, field: r.field });
       if (q.get("offre")) window.history.replaceState(null, "", window.location.pathname);
       onOpened(r.token, r.state, v.email);
@@ -1150,6 +1206,7 @@ function FreeStart({ onOpened }: { onOpened: (token: string, st: AttemptState, e
         <p className="text-muted-foreground">{fr("Votre résultat s'affichera à la fin du test, et vous le recevrez aussi par email.")}</p>
       </div>
       <LeadFields v={v} setV={setV} bad={(f) => error?.field === f} />
+      <LevelPicker forms={forms} value={form} onChange={setForm} bad={error?.field === "level"} />
       {error && (
         <p role="alert" className="font-semibold text-coral-dark">
           {error.text}
@@ -1236,24 +1293,27 @@ function LeadForm({ token, onDone }: { token: string; onDone: (r: { firstName: s
 // ── Free or Premium ─────────────────────────────────────────────────────────
 
 /** Premium: the details first (the result and the roadmap are emailed), then pay online or enter an access code. */
-function PremiumStart({ offer, staff, pendingToken, onBack, onOpened, onRequested, onPay }: { offer: PremiumOfferView; staff: boolean; pendingToken?: string; onBack: () => void; onOpened: (token: string, st: AttemptState) => void; onRequested: (token: string, st: AttemptState) => void; onPay: (token: string, url: string) => void }) {
+function PremiumStart({ forms, offer, staff, pendingToken, onBack, onOpened, onRequested, onPay }: { forms: FormOption[]; offer: PremiumOfferView; staff: boolean; pendingToken?: string; onBack: () => void; onOpened: (token: string, st: AttemptState) => void; onRequested: (token: string, st: AttemptState) => void; onPay: (token: string, url: string) => void }) {
   const { v, setV } = useLead();
   const [code, setCode] = useState("");
   // Without online payment (owner decision 2026-12-15) the person asks the team for a code by default.
   const [how, setHow] = useState<"pay" | "code" | "request">(offer.online ? "pay" : "request");
+  const [form, setForm] = useState(forms.length < 2 ? "general" : "");
   const withCode = how === "code";
   const [error, setError] = useState<{ text: string; field?: string } | null>(null);
   const [pending, start] = useTransition();
-  const go = (mode: "pay" | "code" | "staff" | "request") =>
+  const go = (mode: "pay" | "code" | "staff" | "request") => {
+    if (!form) return setError({ text: "Choisissez votre niveau d'anglais.", field: "level" });
     start(async () => {
       setError(null);
       const q = new URLSearchParams(window.location.search);
-      const r = await startPremiumAction(v, { mode, code, token: pendingToken, utm: { source: q.get("utm_source") ?? "", medium: q.get("utm_medium") ?? "", campaign: q.get("utm_campaign") ?? "" } });
+      const r = await startPremiumAction(v, { mode, code, token: pendingToken, form, utm: { source: q.get("utm_source") ?? "", medium: q.get("utm_medium") ?? "", campaign: q.get("utm_campaign") ?? "" } });
       if (!r.ok) return setError({ text: r.error, field: r.field });
       if (r.payUrl) return onPay(r.token, r.payUrl);
       if (r.state?.premium?.status === "pending") return onRequested(r.token, r.state);
       if (r.state) onOpened(r.token, r.state);
     });
+  };
   return (
     <form
       onSubmit={(e) => {
@@ -1271,6 +1331,7 @@ function PremiumStart({ offer, staff, pendingToken, onBack, onOpened, onRequeste
         <p className="text-muted-foreground">{fr("Votre résultat détaillé et votre feuille de route sur 3 mois vous seront envoyés à cette adresse.")}</p>
       </div>
       <LeadFields v={v} setV={setV} bad={(f) => error?.field === f} />
+      <LevelPicker forms={forms} value={form} onChange={setForm} bad={error?.field === "level"} />
       <fieldset className="grid gap-3 rounded-2xl bg-brand-soft/60 p-4">
         <legend className="sr-only">Mode de paiement</legend>
         {offer.online && (
@@ -1498,23 +1559,75 @@ type SR = {
 };
 
 function ReadAloud({ sentences, token, onDone, onSkip }: { sentences: string[]; token: string; onDone: (percent: number) => void; onSkip: () => void }) {
+  return (
+    <SpeakSentences
+      title="Lecture à voix haute"
+      intro="Appuyez sur le micro, lisez la phrase à voix haute, puis attendez un instant."
+      sentences={sentences}
+      submit={(heard) => readAloudAction(token, heard)}
+      onDone={(percent) => onDone(percent ?? 0)}
+      onSkip={onSkip}
+    />
+  );
+}
+
+const hasRecognition = () => {
+  const w = window as unknown as { SpeechRecognition?: unknown; webkitSpeechRecognition?: unknown };
+  return !!(w.SpeechRecognition ?? w.webkitSpeechRecognition);
+};
+
+/**
+ * Sentences said aloud, one at a time, heard by the browser's speech recognition (the server re-scores
+ * them): the read-aloud (Premium) and « Écoutez et répétez » (`audio`: each sentence's model, heard
+ * before the microphone opens). Browsers without recognition skip it.
+ */
+function SpeakSentences({ title, intro, sentences, audio, submit, onDone, onSkip }: { title: string; intro: string; sentences: string[]; audio?: string[]; submit: (heard: string[]) => Promise<{ ok: true; percent: number | null } | { ok: false; error: string }>; onDone: (percent: number | null) => void; onSkip: () => void }) {
   const [i, setI] = useState(0);
   const [heard, setHeard] = useState<string[]>([]);
+  const [listened, setListened] = useState<boolean[]>([]);
+  const [playing, setPlaying] = useState(false);
   const [listening, setListening] = useState(false);
   const [interim, setInterim] = useState("");
   const [error, setError] = useState("");
   const [result, setResult] = useState<number | null>(null);
   const [pending, start] = useTransition();
   const rec = useRef<SR | null>(null);
-  useEffect(() => () => rec.current?.abort(), []);
+  const player = useRef<HTMLAudioElement | null>(null);
+  const supported = useSyncExternalStore(noSubscribe, hasRecognition, () => true);
+  useEffect(
+    () => () => {
+      rec.current?.abort();
+      player.current?.pause();
+    },
+    [],
+  );
   const target = sentences[i];
   const said = heard[i];
   const acc = said ? phraseAccuracy(target, said) : null;
+  const mustListen = !!audio && !listened[i];
+
+  const play = () => {
+    if (!audio) return;
+    player.current?.pause();
+    const a = new Audio(audio[i]);
+    player.current = a;
+    setPlaying(true);
+    a.onended = () => {
+      setPlaying(false);
+      setListened((l) => Object.assign([...l], { [i]: true }));
+    };
+    a.onerror = () => {
+      setPlaying(false);
+      setListened((l) => Object.assign([...l], { [i]: true }));
+    };
+    void a.play().catch(() => setPlaying(false));
+  };
 
   const listen = () => {
     const w = window as unknown as { SpeechRecognition?: new () => SR; webkitSpeechRecognition?: new () => SR };
     const Ctor = w.SpeechRecognition ?? w.webkitSpeechRecognition;
     if (!Ctor) return setError("La reconnaissance vocale n'est pas disponible sur ce navigateur.");
+    player.current?.pause();
     setError("");
     const r = new Ctor();
     r.lang = "en-US";
@@ -1541,15 +1654,26 @@ function ReadAloud({ sentences, token, onDone, onSkip }: { sentences: string[]; 
 
   const finish = (all: string[]) =>
     start(async () => {
-      const r = await readAloudAction(token, all);
+      const r = await submit(all);
       if (!r.ok) return setError(r.error);
-      setResult(r.percent);
+      setResult(r.percent ?? 0);
     });
+
+  if (!supported)
+    return (
+      <section className="grid justify-items-center gap-4 rounded-[2rem] border border-border bg-card p-6 text-center sm:p-8">
+        <p className="text-sm font-bold tracking-wide text-coral-dark uppercase">{title}</p>
+        <p className="max-w-md text-ink">{fr("Votre navigateur ne permet pas cet exercice (reconnaissance vocale). Vous pouvez continuer : il ne compte pas dans votre résultat.")}</p>
+        <button type="button" onClick={onSkip} disabled={pending} className={BUTTON.coral}>
+          Continuer <ArrowRight className="size-5" aria-hidden />
+        </button>
+      </section>
+    );
 
   if (result !== null)
     return (
       <section className="grid justify-items-center gap-4 rounded-[2rem] border border-border bg-card p-6 text-center sm:p-8">
-        <p className="text-sm font-bold tracking-wide text-coral-dark uppercase">Lecture à voix haute</p>
+        <p className="text-sm font-bold tracking-wide text-coral-dark uppercase">{title}</p>
         <p className="font-heading text-5xl font-extrabold text-primary">{result} %</p>
         <p className="max-w-md text-ink">{fr("des mots ont été compris. Ce n'est pas une note d'accent : c'est ce qu'un interlocuteur comprend.")}</p>
         <button type="button" onClick={() => onDone(result)} className={BUTTON.coral}>
@@ -1561,10 +1685,17 @@ function ReadAloud({ sentences, token, onDone, onSkip }: { sentences: string[]; 
   return (
     <section className="grid gap-5 rounded-[2rem] border border-border bg-card p-5 sm:p-8">
       <p className="text-sm font-semibold text-primary">
-        Lecture à voix haute · Phrase {i + 1} / {sentences.length}
+        {title} · Phrase {i + 1} / {sentences.length}
       </p>
-      <p className="text-ink/80">{fr("Appuyez sur le micro, lisez la phrase à voix haute, puis attendez un instant.")}</p>
-      <p lang="en" data-no-lookup className="rounded-2xl bg-brand-soft p-5 font-heading text-2xl leading-snug font-extrabold text-brand-deep select-none">
+      <p className="text-ink/80">{fr(intro)}</p>
+      {audio && (
+        <div className="flex justify-center">
+          <button type="button" onClick={play} disabled={playing || listening} className={cn(BUTTON.blue, "h-12 px-5 text-base")}>
+            {playing ? <Loader2 className="size-5 animate-spin" aria-hidden /> : <Play className="size-5" aria-hidden />} {listened[i] ? "Réécouter" : "Écouter la phrase"}
+          </button>
+        </div>
+      )}
+      <p lang="en" data-no-lookup className={cn("rounded-2xl bg-brand-soft p-5 font-heading text-2xl leading-snug font-extrabold text-brand-deep select-none", mustListen && "opacity-40")}>
         {acc
           ? acc.words.map((w, k) => (
               <span key={k} className={w.heard ? "text-primary" : "text-coral-dark underline decoration-coral decoration-2"}>
@@ -1576,13 +1707,14 @@ function ReadAloud({ sentences, token, onDone, onSkip }: { sentences: string[]; 
       {listening && <p className="text-center text-sm text-muted-foreground" aria-live="polite">{interim || "Je vous écoute…"}</p>}
       {acc && <p className="text-center font-semibold text-brand-deep">{fr(`${acc.percent} % des mots compris`)}</p>}
       <div className="flex flex-wrap items-center justify-center gap-3">
-        <button type="button" onClick={listening ? () => rec.current?.stop() : listen} aria-label={listening ? "Arrêter" : "Lire la phrase"} className={cn("flex size-20 items-center justify-center rounded-full border-4", listening ? "border-destructive bg-destructive text-white" : "border-coral bg-white text-coral shadow-[0_6px_0_0_var(--color-coral)]")}>
+        <button type="button" onClick={listening ? () => rec.current?.stop() : listen} disabled={mustListen || playing} aria-label={listening ? "Arrêter" : mustListen ? "Écoutez d'abord la phrase" : "Dire la phrase"} className={cn("flex size-20 items-center justify-center rounded-full border-4 disabled:opacity-40", listening ? "border-destructive bg-destructive text-white" : "border-coral bg-white text-coral shadow-[0_6px_0_0_var(--color-coral)]")}>
           <Mic className="size-9" aria-hidden />
         </button>
       </div>
+      {mustListen && <p className="text-center text-sm text-muted-foreground">{fr("Écoutez d'abord la phrase, puis répétez-la.")}</p>}
       {error && <p className="text-center font-semibold text-coral-dark">{error}</p>}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <button type="button" onClick={onSkip} className="text-sm font-semibold text-muted-foreground underline">
+        <button type="button" onClick={onSkip} disabled={pending} className="text-sm font-semibold text-muted-foreground underline">
           Passer cette étape
         </button>
         <button

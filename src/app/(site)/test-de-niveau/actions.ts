@@ -13,6 +13,7 @@ import { premiumCheckout, premiumOffer, redeemCode, requestCode, staffUnlock, st
 import { adminEmails } from "@/lib/requests";
 import { displayPhone } from "@/lib/phone";
 import { draftRoadmap } from "@/lib/placement/roadmap";
+import { isFormId, type FormId } from "@/lib/placement/bank";
 import { appUrl, sendPlacementCodeRequestEmail } from "@/lib/email";
 import { Payment, PlacementAttempt } from "@/models";
 import { confirmPayment } from "@/lib/payments/service";
@@ -30,6 +31,7 @@ import {
   attemptByToken as attemptDoc,
   saveAnswer,
   saveReadAloud,
+  saveRepeat,
   saveSelfAssessment,
   startAttempt,
   startFree,
@@ -61,13 +63,22 @@ async function guard<T>(fn: () => Promise<T>): Promise<T | Fail> {
   }
 }
 
+/** The level version chosen, if its audio is ready (else the general test). */
+const readyForm = (ready: FormId[], form?: string): FormId => (isFormId(form) && ready.includes(form) ? form : "general");
+
+/** Listen and repeat (every test): what the browser heard for each sentence; `[]` = skipped. */
+export async function repeatAction(token: string, heard: string[]): Promise<{ ok: true; percent: number | null; sentences: { percent: number; words: { word: string; heard: boolean }[] }[] } | Fail> {
+  return guard(async () => ({ ok: true as const, ...(await saveRepeat(token, heard)) }));
+}
+
 /** The free test starts with the person's details (`lead`, owner decision 2026-12-15); without them = an older-style start (details asked at the end). */
-export async function startPlacementAction(utm: { source?: string; medium?: string; campaign?: string }, lead?: LeadInput, diagnosticToken?: string): Promise<{ ok: true; token: string; state: AttemptState } | Fail> {
+export async function startPlacementAction(utm: { source?: string; medium?: string; campaign?: string }, lead?: LeadInput, diagnosticToken?: string, form?: string): Promise<{ ok: true; token: string; state: AttemptState } | Fail> {
   return guard(async () => {
-    if (!(await placementReady()).ready) return { ok: false as const, error: CLOSED };
+    const ready = await placementReady();
+    if (!ready.ready) return { ok: false as const, error: CLOSED };
     const rl = await hitRateLimit(`placement-start:${await clientIp()}`, 15, 3600_000);
     if (!rl.allowed) return { ok: false as const, error: "Trop de tests commencés : réessayez dans une heure." };
-    const { token } = lead ? await startFree(lead, utm, diagnosticToken) : await startAttempt(utm);
+    const { token } = lead ? await startFree(lead, utm, diagnosticToken, undefined, readyForm(ready.forms, form)) : await startAttempt(utm);
     return { ok: true as const, token, state: await attemptState(token) };
   });
 }
@@ -79,16 +90,17 @@ export async function startPlacementAction(utm: { source?: string; medium?: stri
  */
 export async function startPremiumAction(
   lead: LeadInput,
-  how: { mode: "pay" | "code" | "staff" | "request"; code?: string; token?: string; utm?: { source?: string; medium?: string; campaign?: string } },
+  how: { mode: "pay" | "code" | "staff" | "request"; code?: string; token?: string; form?: string; utm?: { source?: string; medium?: string; campaign?: string } },
 ): Promise<{ ok: true; token: string; state?: AttemptState; payUrl?: string } | Fail> {
   return guard(async () => {
-    if (!(await placementReady()).ready) return { ok: false as const, error: CLOSED };
+    const ready = await placementReady();
+    if (!ready.ready) return { ok: false as const, error: CLOSED };
     const ip = await clientIp();
     const rl = await hitRateLimit(`placement-premium:${ip}`, 10, 3600_000);
     if (!rl.allowed) return { ok: false as const, error: "Trop d'essais : réessayez dans une heure." };
     const me = how.mode === "staff" ? await readCurrentUser() : null;
     if (how.mode === "staff" && !me?.isStaff) return { ok: false as const, error: "Réservé à l'équipe." };
-    const { token } = await startPremium(lead, { utm: how.utm, reuseToken: how.token });
+    const { token } = await startPremium(lead, { utm: how.utm, reuseToken: how.token, form: readyForm(ready.forms, how.form) });
     if (how.mode === "code") await redeemCode(token, how.code);
     else if (how.mode === "staff") await staffUnlock(token);
     else if (how.mode === "request") {

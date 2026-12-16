@@ -9,7 +9,7 @@ import { PlacementAttempt, type PlacementAttemptDoc } from "@/models";
 import { actorOf, requireStaff } from "@/lib/admin/context";
 import { can } from "@/lib/admin/permissions";
 import type { Debrief } from "@/lib/ai";
-import { CEFR, CLIPS, GRAMMAR, PRON, SA1_OPTIONS, UNIT_IDS, VOCABULARY, type Mcq, type PronItem } from "@/lib/placement/bank";
+import { CEFR, PRON, SA1_OPTIONS, UNIT_IDS, formOf, type Mcq, type PronItem } from "@/lib/placement/bank";
 import type { PlacementResult } from "@/lib/placement/scoring";
 import { PROGRAMMES, PRIORITY_TEXT } from "@/lib/placement/report-templates";
 import type { CoachReview } from "@/lib/placement/report";
@@ -89,6 +89,7 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
   const sa = (d.selfAssessment ?? {}) as { sa1?: string; sa2?: number; sa3?: number };
   const debrief = d.call?.status === "debriefed" ? (d.call.debrief as Debrief) : null;
   const review = (d.coachReview ?? null) as CoachReview | null;
+  const form = formOf(d.form);
   const history = await PlacementAttempt.find({ "lead.email": l.email, _id: { $ne: d._id }, writtenAt: { $ne: null } }).select("writtenAt overallLevel overallScore").sort({ writtenAt: -1 }).limit(10).lean();
 
   return (
@@ -97,6 +98,7 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
         back={{ href: "/admin/test-de-niveau", label: "Placement tests" }}
         title={`${l.firstName} ${l.lastName}`}
         subtitle={[
+          form.id === "general" ? "General test (A1 → C1)" : `${form.label} test (${form.levels[0]} → ${form.levels[form.levels.length - 1]})`,
           d.tier === "premium" ? `Premium (${d.premium?.status !== "unlocked" ? (d.premium?.codeRequestedAt ? "code requested" : "not paid") : d.premium.via === "payment" ? `paid ${d.premium.priceFcfa} FCFA` : d.premium.via === "code" ? `code ${formatCode(d.premium.code ?? "")}` : "staff test"})` : "Free",
           l.field,
           l.email,
@@ -148,7 +150,7 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
               </tbody>
             </table>
             <p>
-              <strong>Pronunciation:</strong> {r.pronunciation.correct}/{r.pronunciation.total} listening items{r.pronunciation.readAloud !== null ? ` · read aloud ${r.pronunciation.readAloud} % of words understood` : ""} → {r.pronunciation.indicator ?? "—"}
+              <strong>Pronunciation:</strong> {r.pronunciation.correct}/{r.pronunciation.total} listening items{r.pronunciation.repeat != null ? ` · listen and repeat ${r.pronunciation.repeat} % of words understood` : ""}{r.pronunciation.readAloud !== null ? ` · read aloud ${r.pronunciation.readAloud} % of words understood` : ""} → {r.pronunciation.indicator ?? "—"}
             </p>
             {r.speaking && (
               <p>
@@ -202,6 +204,32 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
           )}
         </Card>
       )}
+
+      <Card title="Listen and repeat">
+        <div className="grid gap-1 text-sm">
+          {d.repeat?.skipped ? (
+            <p className="text-muted-foreground">Skipped (no microphone or a browser without speech recognition).</p>
+          ) : d.repeat ? (
+            <>
+              <p className="font-bold text-brand-deep">{d.repeat.percent} % of words understood (browser speech recognition)</p>
+              <ul className="grid gap-1">
+                {(d.repeat.sentences ?? []).map((s, i) => (
+                  <li key={i}>
+                    <span className="font-semibold tabular-nums">{s.percent} %</span> <span lang="en">{s.text}</span>
+                    {s.heard ? (
+                      <span className="block text-muted-foreground" lang="en">
+                        heard: « {s.heard} »
+                      </span>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : (
+            <p className="text-muted-foreground">Not taken (tests started before 16 December 2026, or no audio for the sentences yet).</p>
+          )}
+        </div>
+      </Card>
 
       <Card title="Speaking part">
         <div className="grid gap-4 text-sm">
@@ -274,9 +302,9 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
 
       <div className="grid gap-3">
         <h2 className="font-heading text-lg font-extrabold text-brand-deep">Answers</h2>
-        <Answers title="Grammar" items={GRAMMAR} responses={responses} />
-        <Answers title="Vocabulary" items={VOCABULARY} responses={responses} />
-        <Answers title="Listening" items={CLIPS.flatMap((c) => c.items)} responses={responses} />
+        <Answers title="Grammar" items={form.grammar} responses={responses} />
+        <Answers title="Vocabulary" items={form.vocabulary} responses={responses} />
+        <Answers title="Listening" items={form.clips.flatMap((c) => c.items)} responses={responses} />
         <Answers title="Pronunciation" items={PRON.filter((p) => responses[p.id] || p.kind === "single")} responses={responses} />
       </div>
 

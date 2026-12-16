@@ -3,7 +3,7 @@ import { PlacementAttempt, type PlacementAttemptDoc } from "@/models";
 import type { Debrief } from "@/lib/ai";
 import { recordVisitorUsage } from "@/lib/ai/metering";
 import { spoken } from "@/lib/ai/spoken";
-import { SA1_OPTIONS } from "./bank";
+import { SA1_OPTIONS, formOf } from "./bank";
 import { type PlacementResult, type ProgrammeId } from "./scoring";
 import type { RoadmapPlan } from "./roadmap-types";
 import { isPremium } from "./service";
@@ -47,7 +47,9 @@ export type PlacementReportView = {
   description: string;
   score: number;
   sections: { key: string; label: string; level: string; num: number }[];
-  pronunciation: { label: string | null; indicator: string | null; readAloud: number | null };
+  pronunciation: { label: string | null; indicator: string | null; readAloud: number | null; repeat: number | null };
+  /** The level version taken (« Test Intermédiaire »…; empty for the general test) and, when it didn't fit, the advice. */
+  form: { label: string; hint: string | null };
   speaking: {
     state: "not_taken" | "too_short" | "auto";
     level: string | null;
@@ -118,7 +120,16 @@ export async function buildReport(d: PlacementAttemptDoc, opts: { partnerName: s
       { key: "vocabulary", label: "Vocabulaire", level: r.vocabulary.level, num: r.vocabulary.num },
       { key: "listening", label: "Compréhension orale", level: r.listening.level, num: r.listening.num },
     ],
-    pronunciation: { label: r.pronunciation.indicator ? PRON_LABEL[r.pronunciation.indicator] : null, indicator: r.pronunciation.indicator, readAloud: r.pronunciation.readAloud },
+    pronunciation: { label: r.pronunciation.indicator ? PRON_LABEL[r.pronunciation.indicator] : null, indicator: r.pronunciation.indicator, readAloud: r.pronunciation.readAloud, repeat: r.pronunciation.repeat ?? null },
+    form: {
+      label: r.form && r.form !== "general" ? `Test ${formOf(r.form).label}` : "",
+      hint:
+        r.formHint === "easier"
+          ? "Ce test était sans doute un peu difficile pour vous : pour un niveau plus précis, refaites le test en choisissant « Débutant ou je ne sais pas »."
+          : r.formHint === "harder"
+            ? "Vous avez réussi presque tout : le test « Intermédiaire avancé » mesurera votre niveau plus précisément."
+            : null,
+    },
     speaking: {
       state: debrief ? "auto" : d.call && d.call.status !== "failed" && d.call.transcript?.length ? "too_short" : "not_taken",
       level: r.speaking?.level ?? null,
@@ -166,7 +177,7 @@ export async function listAttempts(filter: { q?: string; status?: string; speaki
     match.$or = [{ "lead.firstName": re }, { "lead.lastName": re }, { "lead.email": re }, { "lead.field": re }, ...(digits.length >= 4 ? [{ "lead.phone": new RegExp(digits) }] : [])];
   }
   const [rows, started, written, speaking] = await Promise.all([
-    PlacementAttempt.find(match).select("createdAt writtenAt completedAt lead overallLevel overallScore recommendedProgramme speakingStatus status isRetake call.status call.score tabSwitches tier premium roadmap.publishedAt roadmap.generatedAt").sort({ writtenAt: -1 }).limit(limit).lean(),
+    PlacementAttempt.find(match).select("createdAt writtenAt completedAt form lead overallLevel overallScore recommendedProgramme speakingStatus status isRetake call.status call.score tabSwitches tier premium roadmap.publishedAt roadmap.generatedAt").sort({ writtenAt: -1 }).limit(limit).lean(),
     PlacementAttempt.countDocuments({}),
     PlacementAttempt.countDocuments({ writtenAt: { $ne: null } }),
     PlacementAttempt.aggregate<{ _id: string; n: number }>([{ $match: { writtenAt: { $ne: null } } }, { $group: { _id: "$speakingStatus", n: { $sum: 1 } } }]),

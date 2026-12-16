@@ -1,4 +1,4 @@
-import { CEFR, CLIPS, GRAMMAR, GRAMMAR_GROUPS, LISTENING_GROUPS, PRON, VOCABULARY, VOCABULARY_GROUPS, activePron, type AudioInfo, type Cefr, type Mcq } from "./bank";
+import { CEFR, FORMS, GRAMMAR_GROUPS, LISTENING_GROUPS, PRON, VOCABULARY_GROUPS, activePron, formOf, type AudioInfo, type Cefr, type FormId, type Mcq } from "./bank";
 
 /*
  * Placement test results (PLACEMENT_TEST_SPEC.md §7, adapted 2026-12-08 to 3 questions per level and
@@ -36,13 +36,17 @@ export type ProgrammeId = "beginner" | "intermediate" | "advanced";
 export type ProgrammeNote = "basics" | "near_intermediate" | "near_advanced" | "coaching" | null;
 
 export type PlacementResult = {
+  /** The level version taken (older results: none = the general test). */
+  form?: FormId;
+  /** The version looked too hard (« easier ») or too easy (« harder ») for the person. */
+  formHint?: "easier" | "harder" | null;
   score: number;
   points: { grammar: number; vocabulary: number; listening: number; pronunciation: number };
   grammar: SectionResult;
   vocabulary: SectionResult;
   listening: SectionResult;
   groups: Record<string, Count>;
-  pronunciation: { correct: number; total: number; readAloud: number | null; combined: number | null; indicator: "good" | "to_work" | "priority" | null };
+  pronunciation: { correct: number; total: number; readAloud: number | null; repeat?: number | null; combined: number | null; indicator: "good" | "to_work" | "priority" | null };
   overall: { m: number; num: number; plus: boolean; level: string };
   speaking: { num: number; plus: boolean; level: string; average: number; difficulty: number } | null;
   priorities: PriorityId[];
@@ -67,13 +71,16 @@ function count(items: { id: string; answer: string }[], a: Answers, filter: (id:
 const acc = (c: Count) => (c.total ? c.correct / c.total : 0);
 
 /**
- * Level of one section (spec §7.2): a level is validated at ≥ 60 % (2 of 3); the section's level is
- * the highest validated level with at most ONE lower level not validated; « + » when that level is
- * answered without a mistake and at least one question of the next level is right (3 questions a
- * level: the spec's « next level ≥ 40 % » would need 2 of 3, i.e. a validated level).
+ * Level of one section (spec §7.2): a level is validated at ≥ 60 % (2 of 3, 3 of 5); the section's level
+ * is the highest validated level with at most ONE lower level not validated; « + » when that level is
+ * answered (nearly) without a mistake — ≥ 80 %: 3 of 3, 4 of 5 — and at least one question of the next
+ * level is right. A level version (`levels`, 2026-12-16) only asks some levels: those below count as
+ * validated, those above as not.
  */
-export function sectionLevel(byLevel: Record<Cefr, Count>): { num: number; plus: boolean } {
-  const ok = (n: number) => acc(byLevel[CEFR[n - 1]]) >= 0.6;
+export function sectionLevel(byLevel: Record<Cefr, Count>, levels: readonly Cefr[] = CEFR): { num: number; plus: boolean } {
+  const lo = cefrNum(levels[0]);
+  const hi = cefrNum(levels[levels.length - 1]);
+  const ok = (n: number) => (n < lo ? true : n > hi ? false : acc(byLevel[CEFR[n - 1]]) >= 0.6);
   let num = 0;
   for (let n = 5; n >= 1; n--) {
     if (!ok(n)) continue;
@@ -86,13 +93,13 @@ export function sectionLevel(byLevel: Record<Cefr, Count>): { num: number; plus:
   }
   const here = num ? byLevel[CEFR[num - 1]] : null;
   const next = num && num < 5 ? byLevel[CEFR[num]] : null;
-  const plus = !!here && !!next && here.total > 0 && here.correct === here.total && next.correct >= 1;
+  const plus = !!here && !!next && here.total > 0 && acc(here) >= 0.8 && next.correct >= 1;
   return { num, plus };
 }
 
-function section(items: Mcq[], a: Answers): SectionResult {
+function section(items: Mcq[], a: Answers, levels: readonly Cefr[]): SectionResult {
   const byLevel = Object.fromEntries(CEFR.map((c) => [c, count(items, a, (id) => items.find((i) => i.id === id)!.cefr === c)])) as Record<Cefr, Count>;
-  const { num, plus } = sectionLevel(byLevel);
+  const { num, plus } = sectionLevel(byLevel, levels);
   return { ...count(items, a), byLevel, num, plus, level: levelName(num, plus) };
 }
 
@@ -134,14 +141,16 @@ export function programmeFor(num: number, plus: boolean): { programme: Programme
 
 const sa1Num = (v?: string) => (v === "none" ? 0 : v && (CEFR as readonly string[]).includes(v) ? cefrNum(v as Cefr) : null);
 
-export function computeResult(input: { answers: Answers; audio: AudioInfo; selfAssessment?: SelfAssessment; readAloud?: number | null; speaking?: SpeakingInput | null }): PlacementResult {
+export function computeResult(input: { answers: Answers; audio: AudioInfo; form?: FormId; selfAssessment?: SelfAssessment; readAloud?: number | null; repeat?: number | null; speaking?: SpeakingInput | null }): PlacementResult {
   const a = input.answers;
-  const listeningItems = CLIPS.flatMap((c) => c.items);
+  const form = formOf(input.form);
+  const { grammar: GRAMMAR, vocabulary: VOCABULARY, levels } = form;
+  const listeningItems = form.clips.flatMap((c) => c.items);
   const pron = activePron(input.audio);
 
-  const grammar = section(GRAMMAR, a);
-  const vocabulary = section(VOCABULARY, a);
-  const listening = section(listeningItems, a);
+  const grammar = section(GRAMMAR, a, levels);
+  const vocabulary = section(VOCABULARY, a, levels);
+  const listening = section(listeningItems, a, levels);
 
   const tagged = (items: Mcq[], tags: string[]) => count(items, a, (id) => items.find((i) => i.id === id)!.tags.some((t) => tags.includes(t)));
   const groups: Record<string, Count> = {
@@ -153,15 +162,20 @@ export function computeResult(input: { answers: Answers; audio: AudioInfo; selfA
   const pc = count(pron, a);
   const sounds = count(pron, a, (id) => ["P01", "P02", "P03"].includes(id));
   const stress = count(pron, a, (id) => ["P04", "P05", "P06"].includes(id));
-  const ra = input.readAloud === null || input.readAloud === undefined ? null : Math.max(0, Math.min(100, input.readAloud));
+  const pct = (x: number | null | undefined) => (x === null || x === undefined ? null : Math.max(0, Math.min(100, x)));
+  const ra = pct(input.readAloud);
+  const rep = pct(input.repeat);
   const pAcc = pc.total ? acc(pc) : null;
-  const combined = pAcc === null ? (ra === null ? null : ra / 100) : ra === null ? pAcc : (pAcc + ra / 100) / 2;
+  // Pronunciation: the mean of what was measured — the listening items, « listen and repeat », the read-aloud (Premium).
+  const parts = [pAcc, rep === null ? null : rep / 100, ra === null ? null : ra / 100].filter((x): x is number => x !== null);
+  const combined = parts.length ? Math.round((parts.reduce((x, y) => x + y, 0) / parts.length) * 1000) / 1000 : null;
+  const pronPoints = [pAcc, rep === null ? null : rep / 100].filter((x): x is number => x !== null);
 
   const points = {
     grammar: (grammar.correct / GRAMMAR.length) * 35,
     vocabulary: (vocabulary.correct / VOCABULARY.length) * 25,
     listening: (listening.correct / listeningItems.length) * 30,
-    pronunciation: pc.total ? (pc.correct / pc.total) * 10 : 0,
+    pronunciation: pronPoints.length ? (pronPoints.reduce((x, y) => x + y, 0) / pronPoints.length) * 10 : 0,
   };
   const score = Math.round(points.grammar + points.vocabulary + points.listening + points.pronunciation);
 
@@ -201,17 +215,21 @@ export function computeResult(input: { answers: Answers; audio: AudioInfo; selfA
   if (!strengths.length) strengths.push("motivation");
 
   const { programme, note } = programmeFor(overall.num, overall.plus);
+  // Below the version's first level: an easier one fits better; its top level reached (Intermediate): the next one.
+  const formHint = form.id === "general" ? null : overall.num < cefrNum(levels[0]) ? "easier" : form.id === "intermediate" && overall.num >= cefrNum(levels[levels.length - 1]) ? "harder" : null;
   const perception = s1 === null || Math.abs(s1 - overall.num) < 1 ? null : s1 < overall.num ? "under" : "over";
   const dontKnow = Object.values(a).filter((v) => v === "dont_know").length;
 
   return {
+    form: form.id,
+    formHint,
     score,
     points,
     grammar,
     vocabulary,
     listening,
     groups,
-    pronunciation: { correct: pc.correct, total: pc.total, readAloud: ra, combined, indicator: pronIndicator(combined) },
+    pronunciation: { correct: pc.correct, total: pc.total, readAloud: ra, repeat: rep, combined, indicator: pronIndicator(combined) },
     overall,
     speaking,
     priorities,
@@ -225,7 +243,7 @@ export function computeResult(input: { answers: Answers; audio: AudioInfo; selfA
 }
 
 /** Every item with its answer (grading, coach view, item statistics). */
-export const ALL_ITEMS = [...GRAMMAR, ...VOCABULARY, ...CLIPS.flatMap((c) => c.items), ...PRON];
+export const ALL_ITEMS = [...Object.values(FORMS()).flatMap((f) => [...f.grammar, ...f.vocabulary, ...f.clips.flatMap((c) => c.items)]), ...PRON];
 export const itemById = (id: string) => ALL_ITEMS.find((i) => i.id === id);
 export const isCorrect = (id: string, answer: string | undefined) => !!answer && isRight(ALL_ITEMS, { [id]: answer }, id);
 export { PRON };

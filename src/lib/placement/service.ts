@@ -9,7 +9,7 @@ import { contentProblem, cleanContent } from "@/lib/lab/content";
 import type { RolePlayContent } from "@/lib/lab/types";
 import { phraseAccuracy } from "@/lib/lab/speech";
 import { normalizePhone } from "@/lib/phone";
-import { BANK_VERSION, DONT_KNOW, READ_ALOUD, SA1_OPTIONS, UNIT_IDS, isUnitId, publicBank, unitItems, unitOfItem, unitSeconds, type AudioInfo, type PublicBank, type UnitId } from "./bank";
+import { BANK_VERSION, DONT_KNOW, READ_ALOUD, SA1_OPTIONS, UNIT_IDS, activeRepeat, formOf, isFormId, isUnitId, publicBank, unitItems, unitOfItem, unitSeconds, type AudioInfo, type FormId, type PublicBank, type UnitId } from "./bank";
 import { callDifficulty, computeResult, isCorrect, type Answers, type PlacementResult, type SelfAssessment, type SpeakingInput } from "./scoring";
 import { audioInfo, placementSettings } from "./audio";
 
@@ -49,12 +49,13 @@ type Response = { answer: string; correct: boolean; at: Date; ms: number; plays:
  * A new attempt. `opts.lead`: the person's details given first (the free test since 2026-12-15, Premium);
  * `opts.priceFcfa` makes it a pending Premium attempt.
  */
-export async function startAttempt(utm: { source?: string; medium?: string; campaign?: string } = {}, opts: { lead?: PlacementLead; priceFcfa?: number; diagnosticId?: string } = {}, now = new Date()): Promise<{ token: string; id: string }> {
+export async function startAttempt(utm: { source?: string; medium?: string; campaign?: string } = {}, opts: { lead?: PlacementLead; priceFcfa?: number; diagnosticId?: string; form?: FormId } = {}, now = new Date()): Promise<{ token: string; id: string }> {
   const token = randomBytes(24).toString("base64url");
   const audio = await audioInfo();
   const d = await PlacementAttempt.create({
     tokenHash: hash(token),
     bankVersion: BANK_VERSION,
+    form: isFormId(opts.form) ? opts.form : "general",
     seed: randomInt(1, 2 ** 31 - 1),
     audio,
     utmSource: clip(utm.source, 80),
@@ -68,10 +69,10 @@ export async function startAttempt(utm: { source?: string; medium?: string; camp
 }
 
 /** The free test: the person's details first (owner decision 2026-12-15), then the test; links a diagnostic done on the device. */
-export async function startFree(lead: LeadInput, utm: { source?: string; medium?: string; campaign?: string } = {}, diagnosticToken?: string, now = new Date()) {
+export async function startFree(lead: LeadInput, utm: { source?: string; medium?: string; campaign?: string } = {}, diagnosticToken?: string, now = new Date(), form?: FormId) {
   const l = cleanLead(lead);
   const diag = diagnosticToken ? await diagnosticLead(diagnosticToken) : null;
-  return startAttempt(utm, { lead: l, diagnosticId: diag?.id }, now);
+  return startAttempt(utm, { lead: l, diagnosticId: diag?.id, form }, now);
 }
 
 /** Premium attempt whose access is open (paid, code or staff). */
@@ -89,6 +90,7 @@ export async function byToken(token: string) {
 const unitsOf = (d: PlacementAttemptDoc) => (d.units ?? {}) as Record<string, UnitState>;
 const responsesOf = (d: PlacementAttemptDoc) => (d.responses ?? {}) as Record<string, Response>;
 const audioOf = (d: PlacementAttemptDoc) => (d.audio ?? {}) as AudioInfo;
+const formOfDoc = (d: PlacementAttemptDoc) => formOf(d.form);
 export const answersOf = (d: PlacementAttemptDoc): Answers => Object.fromEntries(Object.entries(responsesOf(d)).map(([k, v]) => [k, v.answer]));
 
 /** Units whose time ran out (page closed, connection lost): closed with the answers already saved (§4.2). */
@@ -110,6 +112,9 @@ async function closeExpired(d: InstanceType<typeof PlacementAttempt>, now: Date)
 
 export type AttemptState = {
   bank: PublicBank;
+  form: FormId;
+  /** « Listen and repeat » done or skipped. */
+  repeatDone: boolean;
   serverNow: number;
   selfAssessment: SelfAssessment | null;
   units: Partial<Record<UnitId, { deadlineAt: number; submitted: boolean; timedOut: boolean }>>;
@@ -129,7 +134,9 @@ export async function attemptState(token: string, now = new Date()): Promise<Att
   await closeExpired(d, now);
   const units = unitsOf(d);
   return {
-    bank: publicBank(d.seed, audioOf(d)),
+    bank: publicBank(d.seed, audioOf(d), formOfDoc(d)),
+    form: formOfDoc(d).id,
+    repeatDone: !!d.repeat,
     serverNow: now.getTime(),
     selfAssessment: (d.selfAssessment as SelfAssessment) ?? null,
     units: Object.fromEntries(Object.entries(units).map(([k, u]) => [k, { deadlineAt: new Date(u.deadlineAt).getTime(), submitted: !!u.submittedAt, timedOut: !!u.timedOut }])),
@@ -167,7 +174,7 @@ export async function startUnit(token: string, unit: unknown, now = new Date()):
   if (existing) return { deadlineAt: new Date(existing.deadlineAt).getTime(), serverNow: now.getTime() };
   const before = UNIT_IDS.slice(0, UNIT_IDS.indexOf(unit));
   if (before.some((u) => !units[u]?.submittedAt)) throw new PlacementError("Terminez d'abord la partie précédente.");
-  const seconds = unitSeconds(unit, audioOf(d));
+  const seconds = unitSeconds(unit, audioOf(d), {}, formOfDoc(d));
   const deadlineAt = new Date(now.getTime() + seconds * 1000);
   // Atomic: two tabs starting at once keep one deadline.
   const r = await PlacementAttempt.updateOne({ _id: d._id, [`units.${unit}`]: { $exists: false } }, { $set: { [`units.${unit}`]: { startedAt: now, deadlineAt, submittedAt: null, timedOut: false } } });
@@ -182,14 +189,14 @@ export async function startUnit(token: string, unit: unknown, now = new Date()):
 /** Saves one answer (the last one wins). Refused once the unit is submitted; ignored (kept apart) after deadline + 10 s. */
 export async function saveAnswer(token: string, itemId: unknown, answer: unknown, meta: { ms?: unknown; plays?: unknown } = {}, now = new Date()): Promise<{ ok: true } | { ok: false; late?: boolean; error: string }> {
   const id = clip(itemId, 12);
-  const unit = unitOfItem(id);
-  if (!unit) return { ok: false, error: "Question inconnue." };
   const d = await byToken(token);
+  const unit = unitOfItem(id, formOfDoc(d));
+  if (!unit) return { ok: false, error: "Question inconnue." };
   const u = unitsOf(d)[unit];
   if (!u) return { ok: false, error: "Cette partie n'a pas commencé." };
   if (u.submittedAt) return { ok: false, error: "Cette partie est terminée." };
   const value = clip(answer, 12);
-  const item = unitItems(unit, audioOf(d)).find((i) => i.id === id);
+  const item = unitItems(unit, audioOf(d), formOfDoc(d)).find((i) => i.id === id);
   if (!item) return { ok: false, error: "Question inconnue." };
   const allowed = item.options.map((o) => o.id);
   if (item.options.length > 2) allowed.push(DONT_KNOW);
@@ -249,7 +256,7 @@ function speakingOf(d: PlacementAttemptDoc): SpeakingInput | null {
 }
 
 function resultOf(d: PlacementAttemptDoc): PlacementResult {
-  return computeResult({ answers: answersOf(d), audio: audioOf(d), selfAssessment: (d.selfAssessment as SelfAssessment) ?? {}, readAloud: d.readAloud?.percent ?? null, speaking: speakingOf(d) });
+  return computeResult({ answers: answersOf(d), audio: audioOf(d), form: formOfDoc(d).id, selfAssessment: (d.selfAssessment as SelfAssessment) ?? {}, readAloud: d.readAloud?.percent ?? null, repeat: d.repeat?.percent ?? null, speaking: speakingOf(d) });
 }
 
 async function saveResult(d: InstanceType<typeof PlacementAttempt>) {
@@ -292,6 +299,31 @@ export async function submitLead(token: string, lead: LeadInput, opts: { diagnos
   const r = await saveResult(d);
   await d.save();
   return { firstName, overall: r.overall.level };
+}
+
+// ── Listen and repeat (every test, owner request 2026-12-16) ────────────────
+
+/**
+ * After the pronunciation part, before the result: each sentence is heard (model audio), then repeated;
+ * the browser's speech recognition sends what it heard, re-scored here like the read-aloud. An empty list
+ * = skipped (no microphone, browser without recognition): not measured. Sentences not tried count as 0.
+ */
+export async function saveRepeat(token: string, heard: unknown) {
+  const d = await byToken(token);
+  if (d.writtenAt) throw new PlacementError("Votre test écrit est déjà terminé.");
+  if (!unitsOf(d).pron?.submittedAt) throw new PlacementError("Terminez d'abord la partie prononciation.");
+  const items = activeRepeat(audioOf(d), formOfDoc(d));
+  const xs = (Array.isArray(heard) ? heard : []).slice(0, items.length).map((h) => clip(h, 400));
+  if (!xs.some(Boolean)) {
+    d.set("repeat", { sentences: [], percent: null, skipped: true, at: new Date() });
+    await d.save();
+    return { percent: null, sentences: [] };
+  }
+  const sentences = items.map((r, i) => ({ text: r.text, heard: xs[i] ?? "", percent: xs[i] ? phraseAccuracy(r.text, xs[i]).percent : 0 }));
+  const percent = Math.round(sentences.reduce((n, s) => n + s.percent, 0) / Math.max(1, sentences.length));
+  d.set("repeat", { sentences, percent, skipped: false, at: new Date() });
+  await d.save();
+  return { percent, sentences: sentences.map((s) => ({ percent: s.percent, words: s.heard ? phraseAccuracy(s.text, s.heard).words : [] })) };
 }
 
 // ── Read-aloud check (browser speech recognition, re-scored here) ───────────

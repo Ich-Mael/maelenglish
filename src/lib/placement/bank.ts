@@ -6,6 +6,10 @@
  * Any change to the items = a new version (`BANK_VERSION`), each attempt stores the version it used.
  */
 
+import { GEN_REPEAT, INT_CLIPS, INT_GRAMMAR, INT_REPEAT, INT_VOCABULARY, UP_CLIPS, UP_GRAMMAR, UP_REPEAT, UP_VOCABULARY, type RepeatItem } from "./forms";
+
+// The level versions added on 2026-12-16 (forms.ts) are new items with new ids: the original ones are
+// unchanged, so the version (which also keys the generated audio) stays « v1 ».
 export const BANK_VERSION = "v1";
 
 export const CEFR = ["A1", "A2", "B1", "B2", "C1"] as const;
@@ -26,7 +30,9 @@ export const SPEAKERS = {
 } as const;
 export type SpeakerId = keyof typeof SPEAKERS;
 
-export type Clip = { id: string; cefr: Cefr; title: string; speed: number; lines: { speaker: SpeakerId; text: string }[]; items: Mcq[] };
+/** `id` = the unit (L1…L5); `audio` = its audio key when it differs (the level versions: « I-L1 », « U-L1 »…). */
+export type Clip = { id: string; audio?: string; cefr: Cefr; title: string; speed: number; lines: { speaker: SpeakerId; text: string }[]; items: Mcq[] };
+export const clipAudioKey = (c: Clip) => c.audio ?? c.id;
 
 /** Pronunciation (listening): « single » = one audio; « ab » = two recordings A / B made by a person. */
 export type PronItem = { id: string; tag: "sounds" | "word_stress" | "endings"; kind: "single" | "ab"; script: string; question: string; options: Option[]; answer: string };
@@ -211,6 +217,30 @@ export const PRON: PronItem[] = [
   },
 ];
 
+// ── Level versions (owner decision 2026-12-16) ──────────────────────────────
+
+export const FORM_IDS = ["general", "intermediate", "upper"] as const;
+export type FormId = (typeof FORM_IDS)[number];
+export type Form = { id: FormId; label: string; hint: string; levels: readonly Cefr[]; grammar: Mcq[]; vocabulary: Mcq[]; clips: Clip[]; repeat: RepeatItem[] };
+
+let forms: Record<FormId, Form> | null = null;
+/** The three versions (built on first use: forms.ts imports this file's types). */
+export function FORMS(): Record<FormId, Form> {
+  forms ??= {
+    general: { id: "general", label: "Débutant ou je ne sais pas", hint: "Le test complet, du niveau A1 au C1.", levels: CEFR, grammar: GRAMMAR, vocabulary: VOCABULARY, clips: CLIPS, repeat: GEN_REPEAT },
+    intermediate: { id: "intermediate", label: "Intermédiaire", hint: "Je participe à une réunion sur un sujet que je connais, avec des hésitations.", levels: ["A2", "B1", "B2"], grammar: INT_GRAMMAR, vocabulary: INT_VOCABULARY, clips: INT_CLIPS, repeat: INT_REPEAT },
+    upper: { id: "upper", label: "Intermédiaire avancé", hint: "Je défends mon point de vue et je négocie avec une certaine aisance.", levels: ["B1", "B2", "C1"], grammar: UP_GRAMMAR, vocabulary: UP_VOCABULARY, clips: UP_CLIPS, repeat: UP_REPEAT },
+  };
+  return forms;
+}
+export const isFormId = (v: unknown): v is FormId => typeof v === "string" && (FORM_IDS as readonly string[]).includes(v);
+/** An attempt's version (older attempts: the general test). */
+export const formOf = (id: unknown): Form => FORMS()[isFormId(id) ? id : "general"];
+
+/** Listen and repeat: the sentences whose model audio exists (« R-<id> »). */
+export const repeatKey = (id: string) => `R-${id}`;
+export const activeRepeat = (audio: AudioInfo, form: Form) => form.repeat.filter((r) => audio[repeatKey(r.id)] > 0);
+
 /** The sound check (« Can you hear this clearly? »). */
 export const SOUND_CHECK = { key: "check", speaker: "narrator" as SpeakerId, text: "Hello! Can you hear this clearly? If you can, you're ready for the test." };
 
@@ -248,33 +278,33 @@ export type AudioInfo = Record<string, number>;
 export const activePron = (audio: AudioInfo) => PRON.filter((p) => (p.kind === "ab" ? audio[`${p.id}-A`] > 0 && audio[`${p.id}-B`] > 0 : audio[p.id] > 0));
 
 /** Section 3 timers (spec §5.3): clip = 2 × duration + 15 s × questions + 10 s; pronunciation = Σ (2 × duration + 15 s). */
-export function unitSeconds(unit: UnitId, audio: AudioInfo, opts: { extraTime?: number } = {}): number {
+export function unitSeconds(unit: UnitId, audio: AudioInfo, opts: { extraTime?: number } = {}, form: Form = formOf("general")): number {
   const k = opts.extraTime ?? 1;
   let s: number;
   if (unit === "grammar") s = GRAMMAR_SECONDS;
   else if (unit === "vocabulary") s = VOCABULARY_SECONDS;
   else if (unit === "pron") s = activePron(audio).reduce((n, p) => n + 2 * (p.kind === "ab" ? (audio[`${p.id}-A`] ?? 0) + (audio[`${p.id}-B`] ?? 0) : (audio[p.id] ?? 0)) + 15, 0);
   else {
-    const clip = CLIPS.find((c) => c.id === unit)!;
-    s = 2 * (audio[unit] ?? 0) + 15 * clip.items.length + 10;
+    const clip = form.clips.find((c) => c.id === unit)!;
+    s = 2 * (audio[clipAudioKey(clip)] ?? 0) + 15 * clip.items.length + 10;
   }
   return Math.ceil(s * k);
 }
 
 /** Items of a unit (with answers). */
-export function unitItems(unit: UnitId, audio: AudioInfo): { id: string; answer: string; options: Option[] }[] {
-  if (unit === "grammar") return GRAMMAR;
-  if (unit === "vocabulary") return VOCABULARY;
+export function unitItems(unit: UnitId, audio: AudioInfo, form: Form = formOf("general")): { id: string; answer: string; options: Option[] }[] {
+  if (unit === "grammar") return form.grammar;
+  if (unit === "vocabulary") return form.vocabulary;
   if (unit === "pron") return activePron(audio);
-  return CLIPS.find((c) => c.id === unit)!.items;
+  return form.clips.find((c) => c.id === unit)!.items;
 }
 
 /** Which unit an item belongs to. */
-export function unitOfItem(itemId: string): UnitId | null {
-  if (GRAMMAR.some((i) => i.id === itemId)) return "grammar";
-  if (VOCABULARY.some((i) => i.id === itemId)) return "vocabulary";
+export function unitOfItem(itemId: string, form: Form = formOf("general")): UnitId | null {
+  if (form.grammar.some((i) => i.id === itemId)) return "grammar";
+  if (form.vocabulary.some((i) => i.id === itemId)) return "vocabulary";
   if (PRON.some((i) => i.id === itemId)) return "pron";
-  const clip = CLIPS.find((c) => c.items.some((i) => i.id === itemId));
+  const clip = form.clips.find((c) => c.items.some((i) => i.id === itemId));
   return clip ? (clip.id as UnitId) : null;
 }
 
@@ -310,10 +340,13 @@ export function shuffledOptions(seed: number, itemId: string, options: Option[])
 
 // ── What the browser gets (no answers, no scripts) ─────────────────────────
 export type PublicItem = { id: string; stem: string; options: Option[]; dontKnow: boolean };
-export type PublicClip = { id: string; title: string; durationS: number; seconds: number; items: PublicItem[] };
+export type PublicClip = { id: string; audio: string; title: string; durationS: number; seconds: number; items: PublicItem[] };
 export type PublicPron = { id: string; question: string; kind: "single" | "ab"; options: Option[]; dontKnow: boolean };
 export type PublicBank = {
   version: string;
+  form: FormId;
+  /** Listen and repeat: the sentences to hear (audio « R-<id> ») and repeat. */
+  repeat: { id: string; text: string }[];
   grammar: { seconds: number; items: PublicItem[] };
   vocabulary: { seconds: number; items: PublicItem[] };
   clips: PublicClip[];
@@ -321,13 +354,15 @@ export type PublicBank = {
   readAloud: string[];
 };
 
-export function publicBank(seed: number, audio: AudioInfo): PublicBank {
+export function publicBank(seed: number, audio: AudioInfo, form: Form = formOf("general")): PublicBank {
   const pub = (i: Mcq): PublicItem => ({ id: i.id, stem: i.stem, options: shuffledOptions(seed, i.id, i.options).map((x) => ({ id: x.id, text: x.text })), dontKnow: true });
   return {
     version: BANK_VERSION,
-    grammar: { seconds: unitSeconds("grammar", audio), items: GRAMMAR.map(pub) },
-    vocabulary: { seconds: unitSeconds("vocabulary", audio), items: VOCABULARY.map(pub) },
-    clips: CLIPS.map((c) => ({ id: c.id, title: c.title, durationS: audio[c.id] ?? 0, seconds: unitSeconds(c.id as UnitId, audio), items: c.items.map(pub) })),
+    form: form.id,
+    repeat: activeRepeat(audio, form).map((r) => ({ id: r.id, text: r.text })),
+    grammar: { seconds: unitSeconds("grammar", audio, {}, form), items: form.grammar.map(pub) },
+    vocabulary: { seconds: unitSeconds("vocabulary", audio, {}, form), items: form.vocabulary.map(pub) },
+    clips: form.clips.map((c) => ({ id: c.id, audio: clipAudioKey(c), title: c.title, durationS: audio[clipAudioKey(c)] ?? 0, seconds: unitSeconds(c.id as UnitId, audio, {}, form), items: c.items.map(pub) })),
     pron: {
       seconds: unitSeconds("pron", audio),
       // No « Je ne sais pas » on two-choice items (spec §5.3b).
@@ -339,13 +374,19 @@ export function publicBank(seed: number, audio: AudioInfo): PublicBank {
 
 /** The audio files the test needs (key → what to generate or upload). */
 export function audioKeys(): { key: string; label: string; human: boolean }[] {
+  const tag = { general: "", intermediate: "Intermediate · ", upper: "Upper-intermediate · " } as const;
+  const f = Object.values(FORMS());
   return [
     { key: SOUND_CHECK.key, label: "Sound check", human: false },
-    ...CLIPS.map((c) => ({ key: c.id, label: `${c.id} · ${c.cefr} · ${c.title}`, human: false })),
+    ...f.flatMap((form) => form.clips.map((c) => ({ key: clipAudioKey(c), label: `${tag[form.id]}${c.id} · ${c.cefr} · ${c.title}`, human: false }))),
     ...PRON.flatMap((p) => (p.kind === "ab" ? [{ key: `${p.id}-A`, label: `${p.id} · recording A`, human: true }, { key: `${p.id}-B`, label: `${p.id} · recording B`, human: true }] : [{ key: p.id, label: `${p.id} · « ${p.script} »`, human: false }])),
+    ...f.flatMap((form) => form.repeat.map((r) => ({ key: repeatKey(r.id), label: `${tag[form.id]}Listen and repeat · « ${r.text} »`, human: false }))),
   ];
 }
 
-/** Ready when the sound check, every clip and P01–P04 have audio (P05 / P06 are optional). */
-export const requiredAudio = () => [SOUND_CHECK.key, ...CLIPS.map((c) => c.id), ...PRON.filter((p) => p.kind === "single").map((p) => p.id)];
-export const missingAudio = (audio: AudioInfo) => requiredAudio().filter((k) => !(audio[k] > 0));
+/**
+ * A version is ready when the sound check, its 5 clips and P01–P04 have audio (P05 / P06 are optional,
+ * and so is « listen and repeat »: sentences without audio are left out).
+ */
+export const requiredAudio = (form: Form = formOf("general")) => [SOUND_CHECK.key, ...form.clips.map(clipAudioKey), ...PRON.filter((p) => p.kind === "single").map((p) => p.id)];
+export const missingAudio = (audio: AudioInfo, form: Form = formOf("general")) => requiredAudio(form).filter((k) => !(audio[k] > 0));

@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { Types } from "mongoose";
 import { AppSettings, PlacementAttempt, PlacementCode, type PlacementCodeDoc } from "@/models";
 import { PaymentError, paymentProvider, startGuestCheckout } from "@/lib/payments/service";
+import type { FormId } from "./bank";
 import { PlacementError, byToken, cleanLead, isPremium, startAttempt, tokenHash, type LeadInput } from "./service";
 
 /*
@@ -37,18 +38,19 @@ export async function savePremiumPrice(raw: unknown) {
  * Creates the Premium attempt with its lead (still locked). `reuseToken`: a pending Premium attempt
  * on this device (the person comes back to pay or to enter a code) — kept, with the new details.
  */
-export async function startPremium(lead: LeadInput, opts: { utm?: { source?: string; medium?: string; campaign?: string }; reuseToken?: string } = {}, now = new Date()) {
+export async function startPremium(lead: LeadInput, opts: { utm?: { source?: string; medium?: string; campaign?: string }; reuseToken?: string; form?: FormId } = {}, now = new Date()) {
   const l = cleanLead(lead);
   if (opts.reuseToken) {
     const d = await byToken(opts.reuseToken).catch(() => null);
     if (d && d.tier === "premium" && !isPremium(d) && !Object.keys(d.units ?? {}).length) {
       d.lead = { ...l, createdAt: now };
+      if (opts.form) d.form = opts.form;
       await d.save();
       return { token: opts.reuseToken, id: String(d._id) };
     }
   }
   const { priceFcfa } = await premiumOffer();
-  return startAttempt(opts.utm ?? {}, { lead: l, priceFcfa }, now);
+  return startAttempt(opts.utm ?? {}, { lead: l, priceFcfa, form: opts.form }, now);
 }
 
 /** Online payment of a pending Premium attempt: the checkout URL (the attempt opens when the payment is confirmed). */

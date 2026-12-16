@@ -96,13 +96,14 @@ export function PlacementReport({ report: r, emailedTo, token, diagnosticOn, onR
 
       <section className="relative overflow-clip rounded-[2rem] bg-gradient-to-br from-primary to-brand-deep p-6 text-white sm:p-8">
         <span aria-hidden className="pointer-events-none absolute -top-16 -right-16 size-56 rounded-full bg-[radial-gradient(circle,rgb(255_87_87/0.3),transparent_70%)]" />
-        <p className="relative text-xs font-bold tracking-wide text-white/75 uppercase">Votre niveau</p>
+        <p className="relative text-xs font-bold tracking-wide text-white/75 uppercase">Votre niveau{r.form.label ? ` · ${r.form.label}` : ""}</p>
         <div className="relative mt-2 flex flex-wrap items-end gap-x-5 gap-y-2">
           <p className="font-heading text-6xl leading-none font-extrabold">{r.level}</p>
           <p className="pb-1 font-heading text-2xl font-extrabold">{r.levelLabel}</p>
           <p className="ml-auto rounded-full bg-white/15 px-3 py-1 text-sm font-bold">{r.score} / 100</p>
         </div>
         <p className="relative mt-4 text-white/90">{fr(r.description)}</p>
+        {r.form.hint && <p className="relative mt-4 rounded-2xl bg-white/15 p-3 text-sm font-semibold">{fr(r.form.hint)}</p>}
       </section>
 
       <section className="grid gap-5 rounded-[2rem] border border-border bg-card p-6 sm:p-8">
@@ -116,6 +117,7 @@ export function PlacementReport({ report: r, emailedTo, token, diagnosticOn, onR
           {r.pronunciation.label ? (
             <span className={cn("rounded-full px-3 py-1 text-sm font-bold", r.pronunciation.indicator === "good" ? "bg-brand-soft text-primary" : "border-2 border-coral bg-white text-coral-dark")}>
               {r.pronunciation.label}
+              {r.pronunciation.repeat !== null ? ` · répétition : ${r.pronunciation.repeat} % des mots compris` : ""}
               {r.pronunciation.readAloud !== null ? ` · lecture : ${r.pronunciation.readAloud} % des mots compris` : ""}
             </span>
           ) : (

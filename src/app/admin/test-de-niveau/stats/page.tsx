@@ -29,6 +29,7 @@ async function Stats() {
           <thead>
             <tr className="text-left text-xs text-muted-foreground">
               <th className="py-1 pr-3">Item</th>
+              <th className="py-1 pr-3">Test</th>
               <th className="py-1 pr-3">Level</th>
               <th className="py-1 pr-3">Question</th>
               <th className="py-1 pr-3">Success</th>
@@ -41,6 +42,7 @@ async function Stats() {
             {s.items.map((it) => (
               <tr key={it.id} className="border-t border-border align-top">
                 <td className="py-1.5 pr-3 font-semibold">{it.id}</td>
+                <td className="py-1.5 pr-3 text-muted-foreground">{it.form}</td>
                 <td className="py-1.5 pr-3">{it.cefr}</td>
                 <td className="py-1.5 pr-3" lang="en">
                   {it.stem}

@@ -8,6 +8,7 @@ import { isLaunched } from "@/lib/features";
 import { getCurrentUser } from "@/lib/auth/dal";
 import { placementReady } from "@/lib/placement/audio";
 import { premiumOffer } from "@/lib/placement/premium";
+import { FORMS } from "@/lib/placement/bank";
 import { PlacementApp } from "@/app/(site)/test-de-niveau/placement-app";
 
 export const metadata: Metadata = {
@@ -32,7 +33,9 @@ async function App() {
         )}
       </div>
     );
-  return <PlacementApp diagnosticOn={diagnosticOn} offer={offer} staff={!!me?.isStaff} />;
+  // Only the labels of the ready versions reach the browser (never the questions).
+  const forms = ready.forms.map((id) => ({ id, label: FORMS()[id].label, hint: FORMS()[id].hint }));
+  return <PlacementApp diagnosticOn={diagnosticOn} offer={offer} staff={!!me?.isStaff} forms={forms} />;
 }
 
 /** The test itself, on its own full-screen page (the presentation stays on /test-de-niveau). */

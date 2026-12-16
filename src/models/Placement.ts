@@ -52,6 +52,8 @@ const placementAttemptSchema = new Schema(
     /** Extra access tokens (sha256) given in later emails (the coach's review), the browser's own stays valid. */
     altTokenHashes: { type: [String], default: [] },
     bankVersion: { type: String, required: true },
+    /** The level version taken (owner decision 2026-12-16): general (A1 → C1), intermediate (A2 → B2), upper (B1 → C1). */
+    form: { type: String, enum: ["general", "intermediate", "upper"], default: "general" },
     seed: { type: Number, required: true },
     /** { sa1: "B1" | "none" …, sa2: 1–5, sa3: 1–5 } */
     selfAssessment: { type: Schema.Types.Mixed, default: null },
@@ -111,6 +113,8 @@ const placementAttemptSchema = new Schema(
     writtenAt: { type: Date, default: null },
     /** Read-aloud check: what the browser heard per sentence, the accuracy re-computed here (0–100). */
     readAloud: { type: { sentences: [{ text: String, heard: String, percent: Number, _id: false }], percent: Number, at: Date }, default: null, _id: false },
+    /** Listen and repeat (every test, after the pronunciation part): the same shape; `skipped` = no microphone / recognition. */
+    repeat: { type: { sentences: [{ text: String, heard: String, percent: Number, _id: false }], percent: { type: Number, default: null }, skipped: { type: Boolean, default: false }, at: Date }, default: null, _id: false },
     call: { type: callShape, default: null },
     /** Full result (src/lib/placement/scoring.ts PlacementResult), recomputed when the speaking part changes. */
     result: { type: Schema.Types.Mixed, default: null },

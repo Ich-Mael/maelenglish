@@ -8,6 +8,7 @@ import { actorOf, requireStaff } from "@/lib/admin/context";
 import { can } from "@/lib/admin/permissions";
 import { listAttempts } from "@/lib/placement/report";
 import { codeRequests, formatCode } from "@/lib/placement/premium";
+import { formOf } from "@/lib/placement/bank";
 import { SendCodeButton } from "@/components/admin/placement/send-code-button";
 import { PROGRAMMES } from "@/lib/placement/report-templates";
 import { placementReady } from "@/lib/placement/audio";
@@ -104,6 +105,22 @@ async function Attempts({ searchParams }: { searchParams: Promise<SP> }) {
                 </Link>
               )}
             </>
+          )}
+        </p>
+      )}
+
+      {ready.ready && ready.forms.length < 3 && (
+        <p className="rounded-2xl border-2 border-primary/30 bg-white p-4 text-sm text-ink">
+          Level versions not offered yet (their audio is missing):{" "}
+          {(["intermediate", "upper"] as const)
+            .filter((f) => !ready.forms.includes(f))
+            .map((f) => `${formOf(f).label} (${ready.missingByForm[f].length} audio)`)
+            .join(", ")}
+          . People take the general test until then.{" "}
+          {manage && (
+            <Link href="/admin/test-de-niveau/reglages" className="font-semibold text-primary underline">
+              Generate the audio
+            </Link>
           )}
         </p>
       )}
@@ -232,6 +249,7 @@ async function Attempts({ searchParams }: { searchParams: Promise<SP> }) {
                     {l.phone ? ` · ${displayPhone(l.phone)}` : ""} · {fmtDate(d.writtenAt)} · {PROGRAMMES[d.recommendedProgramme as ProgrammeId]?.name ?? "—"}
                   </p>
                   <p className="mt-1 flex flex-wrap gap-1.5">
+                    {d.form && d.form !== "general" && <span className="rounded-full bg-brand-soft px-2.5 py-0.5 text-xs font-bold text-primary">{formOf(d.form).label}</span>}
                     {d.tier === "premium" ? (
                       <span className="inline-flex items-center gap-1 rounded-full bg-brand-deep px-2.5 py-0.5 text-xs font-bold text-white">
                         <Crown className="size-3" aria-hidden /> Premium

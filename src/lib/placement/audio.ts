@@ -4,7 +4,7 @@ import { elevenTts, isElevenLabsConfigured } from "@/lib/ai/elevenlabs";
 import { recordUsage } from "@/lib/ai/metering";
 import { storageKey, visibilityFor } from "@/lib/media-rules";
 import { deleteObject, putObject, signedReadUrl } from "@/lib/storage";
-import { BANK_VERSION, CLIPS, PRON, SOUND_CHECK, SPEAKERS, audioKeys, missingAudio, type AudioInfo, type SpeakerId } from "./bank";
+import { BANK_VERSION, FORMS, FORM_IDS, PRON, SOUND_CHECK, SPEAKERS, audioKeys, clipAudioKey, formOf, missingAudio, repeatKey, type AudioInfo, type FormId, type SpeakerId } from "./bank";
 
 /*
  * Placement test settings and audio (Admin → Placement test). The listening clips and the
@@ -73,10 +73,15 @@ export async function audioInfo(): Promise<AudioInfo> {
   return Object.fromEntries(rows.map((r) => [r.key, r.durationS]));
 }
 
-/** The test can run: every required audio exists (sound check, clips, P01–P04). */
-export async function placementReady(): Promise<{ ready: boolean; missing: string[] }> {
-  const missing = missingAudio(await audioInfo());
-  return { ready: !missing.length, missing };
+/**
+ * The test can run: every required audio of the general version exists (sound check, clips, P01–P04).
+ * `forms`: the level versions people can choose (each needs its own clips; the general one first).
+ */
+export async function placementReady(): Promise<{ ready: boolean; missing: string[]; forms: FormId[]; missingByForm: Record<FormId, string[]> }> {
+  const audio = await audioInfo();
+  const missingByForm = Object.fromEntries(FORM_IDS.map((f) => [f, missingAudio(audio, formOf(f))])) as Record<FormId, string[]>;
+  const missing = missingByForm.general;
+  return { ready: !missing.length, missing, forms: missing.length ? [] : FORM_IDS.filter((f) => !missingByForm[f].length), missingByForm };
 }
 
 /** Public URL of one audio (the route redirects to a fresh signed URL). */
@@ -91,8 +96,11 @@ export async function audioSignedUrl(key: string): Promise<string | null> {
 /** What a key's audio says (speaker by speaker), for generation. */
 function scriptOf(key: string): { speaker: SpeakerId; text: string; speed: number }[] | null {
   if (key === SOUND_CHECK.key) return [{ speaker: SOUND_CHECK.speaker, text: SOUND_CHECK.text, speed: 1 }];
-  const c = CLIPS.find((x) => x.id === key);
+  const c = Object.values(FORMS()).flatMap((f) => f.clips).find((x) => clipAudioKey(x) === key);
   if (c) return c.lines.map((l) => ({ ...l, speed: c.speed }));
+  // Listen and repeat: Anisha of Team Ish, a little slower than natural speech.
+  const r = Object.values(FORMS()).flatMap((f) => f.repeat).find((x) => repeatKey(x.id) === key);
+  if (r) return [{ speaker: "anisha", text: r.text, speed: 0.9 }];
   const p = PRON.find((x) => x.id === key && x.kind === "single");
   if (p) return [{ speaker: "narrator", text: p.script, speed: 0.95 }];
   return null;

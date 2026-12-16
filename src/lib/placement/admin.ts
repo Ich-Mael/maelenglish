@@ -1,7 +1,8 @@
 import { Types } from "mongoose";
 import { PlacementAttempt, type PlacementAttemptDoc } from "@/models";
 import { createRequest } from "@/lib/requests";
-import { ALL_ITEMS, type PlacementResult, type ProgrammeId } from "./scoring";
+import { type PlacementResult, type ProgrammeId } from "./scoring";
+import { FORMS, PRON, type Form, type Mcq, type PronItem } from "./bank";
 import { PROGRAMMES, PRIORITY_TEXT } from "./report-templates";
 import { SPEAKING_CRITERIA, buildReport, type CoachReview } from "./report";
 import { placementSettings } from "./audio";
@@ -133,30 +134,39 @@ export async function requestAccess(token: string, raw: { phone?: unknown; count
     await sendNewRequestEmail(to, { name: `${req.firstName} ${req.lastName}`, phone: displayPhone(req.phoneE164), email: req.email ?? "", country: countryName(req.country), offer: offerName("essentials"), kind: "enroll", message: req.message ?? "" }).catch((e) => console.error("[placement] request email", e));
 }
 
-/** Item statistics (§9.4): success rate, « Je ne sais pas » rate and item–total correlation (point-biserial). */
+/**
+ * Item statistics (§9.4): success rate, « Je ne sais pas » rate and item–total correlation (point-biserial).
+ * Each item is measured on the attempts that could see it: its level version (pronunciation items: all).
+ */
 export async function itemStats(limit = 3000) {
-  const rows = await PlacementAttempt.find({ writtenAt: { $ne: null } }).select("responses overallScore").sort({ writtenAt: -1 }).limit(limit).lean();
-  const totals = rows.map((r) => Number(r.overallScore) || 0);
-  const mean = totals.reduce((a, b) => a + b, 0) / (totals.length || 1);
-  const sd = Math.sqrt(totals.reduce((a, b) => a + (b - mean) ** 2, 0) / (totals.length || 1));
-  const items = ALL_ITEMS.map((it) => {
-    let right = 0;
-    let dontKnow = 0;
-    let n = 0;
-    let sumRight = 0;
-    rows.forEach((r, i) => {
-      const resp = ((r.responses ?? {}) as Record<string, { answer?: string; correct?: boolean }>)[it.id];
-      n++;
-      if (resp?.answer === "dont_know") dontKnow++;
-      if (resp?.correct) {
-        right++;
-        sumRight += totals[i];
-      }
+  const rows = await PlacementAttempt.find({ writtenAt: { $ne: null } }).select("responses overallScore form").sort({ writtenAt: -1 }).limit(limit).lean();
+  const groups: { form: Form | null; items: (Mcq | PronItem)[]; rows: typeof rows }[] = [
+    ...Object.values(FORMS()).map((f) => ({ form: f, items: [...f.grammar, ...f.vocabulary, ...f.clips.flatMap((c) => c.items)], rows: rows.filter((r) => (r.form || "general") === f.id) })),
+    { form: null, items: PRON, rows },
+  ];
+  const items = groups.flatMap(({ form, items, rows }) => {
+    const totals = rows.map((r) => Number(r.overallScore) || 0);
+    const mean = totals.reduce((a, b) => a + b, 0) / (totals.length || 1);
+    const sd = Math.sqrt(totals.reduce((a, b) => a + (b - mean) ** 2, 0) / (totals.length || 1));
+    return items.map((it) => {
+      let right = 0;
+      let dontKnow = 0;
+      let n = 0;
+      let sumRight = 0;
+      rows.forEach((r, i) => {
+        const resp = ((r.responses ?? {}) as Record<string, { answer?: string; correct?: boolean }>)[it.id];
+        n++;
+        if (resp?.answer === "dont_know") dontKnow++;
+        if (resp?.correct) {
+          right++;
+          sumRight += totals[i];
+        }
+      });
+      const p = n ? right / n : 0;
+      // Point-biserial: (mean of those right − overall mean) / sd × √(p / (1 − p)).
+      const r = n && right && right < n && sd > 0 ? ((sumRight / right - mean) / sd) * Math.sqrt(p / (1 - p)) : null;
+      return { id: it.id, form: form ? form.label : "All", cefr: "cefr" in it ? it.cefr : "—", stem: "stem" in it ? it.stem : `${it.question} « ${it.script} »`, n, success: p, dontKnow: n ? dontKnow / n : 0, correlation: r === null ? null : Math.round(r * 100) / 100 };
     });
-    const p = n ? right / n : 0;
-    // Point-biserial: (mean of those right − overall mean) / sd × √(p / (1 − p)).
-    const r = n && right && right < n && sd > 0 ? ((sumRight / right - mean) / sd) * Math.sqrt(p / (1 - p)) : null;
-    return { id: it.id, cefr: "cefr" in it ? it.cefr : "—", stem: "stem" in it ? it.stem : `${it.question} « ${it.script} »`, n, success: p, dontKnow: n ? dontKnow / n : 0, correlation: r === null ? null : Math.round(r * 100) / 100 };
   });
   return { attempts: rows.length, items };
 }
