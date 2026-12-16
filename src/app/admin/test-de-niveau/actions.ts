@@ -8,7 +8,8 @@ import { PlacementAdminError, generateAudio, placementSettings, removeAudio, sav
 import { PlacementReviewError, reviewSpeaking } from "@/lib/placement/admin";
 import { setAttemptStatus } from "@/lib/placement/report";
 import { PlacementError, createPlacementRolePlay } from "@/lib/placement/service";
-import { createCodes, savePremiumPrice, setCodeActive } from "@/lib/placement/premium";
+import { createCodes, formatCode, savePremiumPrice, sendRequestedCode, setCodeActive } from "@/lib/placement/premium";
+import { sendPlacementCodeEmail } from "@/lib/email";
 import { RoadmapError, draftRoadmap, saveRoadmap } from "@/lib/placement/roadmap";
 import { audioKeys } from "@/lib/placement/bank";
 
@@ -51,6 +52,30 @@ export async function createCodesAction(input: { count: number; label: string; m
     return { ok: true, codes };
   } catch (e) {
     if (e instanceof PlacementError) return { ok: false, error: e.message };
+    console.error("[placement admin]", e);
+    return { ok: false, error: "Something went wrong: try again." };
+  }
+}
+
+/**
+ * A Premium code request (admins): creates the person's one-use code and emails it with the link to
+ * their test; returns the code and a ready WhatsApp message for the admin to send too.
+ */
+export async function sendRequestedCodeAction(attemptId: string): Promise<{ ok: true; code: string; emailed: boolean; whatsapp: string } | { ok: false; error: string }> {
+  try {
+    const me = await staff("manage");
+    const r = await sendRequestedCode(attemptId, me.id);
+    const code = formatCode(r.code);
+    const { simulated } = await sendPlacementCodeEmail(r.lead.email, { firstName: r.lead.firstName, code, url: r.url }).catch((e) => {
+      console.error("[placement admin] code email", e);
+      return { simulated: true };
+    });
+    const text = `Bonjour ${r.lead.firstName}, c'est l'équipe MaelEnglish. Voici votre code d'accès au test de niveau Premium : ${code}\nOuvrez votre test ici, puis saisissez le code : ${r.url}`;
+    const phone = r.lead.phone.replace(/\D/g, "");
+    refresh();
+    return { ok: true, code, emailed: !simulated, whatsapp: phone ? `https://wa.me/${phone}?text=${encodeURIComponent(text)}` : "" };
+  } catch (e) {
+    if (e instanceof PlacementError || e instanceof PlacementAdminError) return { ok: false, error: e.message };
     console.error("[placement admin]", e);
     return { ok: false, error: "Something went wrong: try again." };
   }

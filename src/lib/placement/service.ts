@@ -117,7 +117,7 @@ export type AttemptState = {
   lead: { firstName: string } | null;
   tier: "free" | "premium";
   /** Premium: « pending » until paid / unlocked. */
-  premium: { status: "pending" | "unlocked"; priceFcfa: number } | null;
+  premium: { status: "pending" | "unlocked"; priceFcfa: number; codeRequested: boolean; codeSent: boolean } | null;
   written: boolean;
   readAloud: number | null;
   call: { status: string; note: string } | null;
@@ -136,7 +136,7 @@ export async function attemptState(token: string, now = new Date()): Promise<Att
     answers: answersOf(d) as Record<string, string>,
     lead: d.lead ? { firstName: d.lead.firstName } : null,
     tier: d.tier === "premium" ? "premium" : "free",
-    premium: d.tier === "premium" ? { status: d.premium?.status === "unlocked" ? "unlocked" : "pending", priceFcfa: d.premium?.priceFcfa ?? 0 } : null,
+    premium: d.tier === "premium" ? { status: d.premium?.status === "unlocked" ? "unlocked" : "pending", priceFcfa: d.premium?.priceFcfa ?? 0, codeRequested: !!d.premium?.codeRequestedAt, codeSent: !!d.premium?.codeSentAt } : null,
     written: !!d.writtenAt,
     readAloud: d.readAloud?.percent ?? null,
     call: d.call ? { status: d.call.status, note: d.call.note ?? "" } : null,

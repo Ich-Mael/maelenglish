@@ -7,6 +7,8 @@ import { BarChart3, Briefcase, Crown, Download, Mail, Map as MapIcon, MessagesSq
 import { actorOf, requireStaff } from "@/lib/admin/context";
 import { can } from "@/lib/admin/permissions";
 import { listAttempts } from "@/lib/placement/report";
+import { codeRequests, formatCode } from "@/lib/placement/premium";
+import { SendCodeButton } from "@/components/admin/placement/send-code-button";
 import { PROGRAMMES } from "@/lib/placement/report-templates";
 import { placementReady } from "@/lib/placement/audio";
 import { isLaunched } from "@/lib/features";
@@ -58,6 +60,7 @@ async function Attempts({ searchParams }: { searchParams: Promise<SP> }) {
     { value: "not_taken", label: "No speaking part", n: r.speaking.not_taken ?? 0 },
   ];
   const manage = can.managePlacement(actor);
+  const requests = manage ? await codeRequests() : [];
 
   return (
     <div className="grid max-w-6xl gap-5">
@@ -103,6 +106,35 @@ async function Attempts({ searchParams }: { searchParams: Promise<SP> }) {
             </>
           )}
         </p>
+      )}
+
+      {requests.length > 0 && (
+        <section className="grid gap-3 rounded-2xl border-2 border-primary/40 bg-white p-4">
+          <div>
+            <h2 className="flex items-center gap-2 font-heading text-lg font-extrabold text-brand-deep">
+              <Crown className="size-4" aria-hidden /> Premium code requests
+            </h2>
+            <p className="text-sm text-muted-foreground">No online payment yet: these people asked for an access code. Once they have paid, send the code (emailed with the link to their test; WhatsApp too).</p>
+          </div>
+          <ul className="grid gap-2">
+            {requests.map((d) => {
+              const l = d.lead!;
+              return (
+                <li key={String(d._id)} className="grid gap-2 rounded-xl border border-border p-3 sm:grid-cols-[1fr_auto] sm:items-center">
+                  <div className="min-w-0">
+                    <Link href={`/admin/test-de-niveau/${d._id}`} className="font-bold text-brand-deep hover:text-primary">
+                      {l.firstName} {l.lastName}
+                    </Link>
+                    <p className="text-sm text-muted-foreground">
+                      {[l.field, l.email, l.phone ? displayPhone(l.phone) : "", `asked ${fmtDate(d.premium?.codeRequestedAt)}`].filter(Boolean).join(" · ")}
+                    </p>
+                  </div>
+                  <SendCodeButton attemptId={String(d._id)} sentCode={d.premium?.sentCode ? formatCode(d.premium.sentCode) : undefined} />
+                </li>
+              );
+            })}
+          </ul>
+        </section>
       )}
 
       <dl className="grid grid-cols-2 gap-3 lg:grid-cols-5">

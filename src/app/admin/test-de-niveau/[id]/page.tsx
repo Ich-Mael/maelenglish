@@ -20,6 +20,7 @@ import { ReviewForm } from "@/components/admin/placement/review-form";
 import { RoadmapForm } from "@/components/admin/placement/roadmap-form";
 import type { RoadmapPlan } from "@/lib/placement/roadmap-types";
 import { formatCode } from "@/lib/placement/premium";
+import { SendCodeButton } from "@/components/admin/placement/send-code-button";
 import { PageSkeleton } from "@/components/learn/ui";
 import { cn } from "cn";
 
@@ -96,7 +97,7 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
         back={{ href: "/admin/test-de-niveau", label: "Placement tests" }}
         title={`${l.firstName} ${l.lastName}`}
         subtitle={[
-          d.tier === "premium" ? `Premium (${d.premium?.status !== "unlocked" ? "not paid" : d.premium.via === "payment" ? `paid ${d.premium.priceFcfa} FCFA` : d.premium.via === "code" ? `code ${formatCode(d.premium.code ?? "")}` : "staff test"})` : "Free",
+          d.tier === "premium" ? `Premium (${d.premium?.status !== "unlocked" ? (d.premium?.codeRequestedAt ? "code requested" : "not paid") : d.premium.via === "payment" ? `paid ${d.premium.priceFcfa} FCFA` : d.premium.via === "code" ? `code ${formatCode(d.premium.code ?? "")}` : "staff test"})` : "Free",
           l.field,
           l.email,
           l.phone ? displayPhone(l.phone) : "",
@@ -108,6 +109,12 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
           .join(" · ")}
         actions={<StatusSelect id={String(d._id)} status={d.status ?? "new"} />}
       />
+
+      {d.tier === "premium" && d.premium?.status !== "unlocked" && d.premium?.codeRequestedAt && can.managePlacement(actorOf(me)) && (
+        <Card title="Premium code request" description={`Asked ${fmtDate(d.premium.codeRequestedAt)}. Once they have paid, send the code: it is emailed with the link to their test, and you can send it on WhatsApp too.`}>
+          <SendCodeButton attemptId={String(d._id)} sentCode={d.premium.sentCode ? formatCode(d.premium.sentCode) : undefined} />
+        </Card>
+      )}
 
       {r && (
         <Card title={`Level ${r.overall.level} · ${r.score}/100 · ${PROGRAMMES[r.programme].name}`}>

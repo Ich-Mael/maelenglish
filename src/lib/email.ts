@@ -491,6 +491,41 @@ export function sendPlacementRoadmapEmail(to: string, p: { firstName: string; ur
   });
 }
 
+/** Admins: someone asks for an access code to the Premium placement test (no online payment yet). */
+export function sendPlacementCodeRequestEmail(to: string[], p: { name: string; email: string; phone: string; field: string; url: string }) {
+  const lines = [`Nom : ${p.name}`, p.field && `Métier : ${p.field}`, `Email : ${p.email}`, p.phone && `WhatsApp : ${p.phone}`].filter(Boolean) as string[];
+  return send({
+    to: to.join(", "),
+    subject: `Demande de code Premium : ${p.name}`,
+    html: layout({
+      firstName: "l'équipe",
+      intro: `Une personne demande un code d'accès au test de niveau Premium.<br><br>${lines.map(esc).join("<br>")}`,
+      button: "Envoyer le code",
+      url: p.url,
+      outro: "Une fois le paiement reçu, cliquez sur « Send the code » : la personne reçoit son code par email, et vous pouvez aussi le lui transmettre sur WhatsApp.",
+    }),
+    text: `Demande de code Premium\n\n${lines.join("\n")}\n\nEnvoyer le code : ${p.url}`,
+  });
+}
+
+/** The person: their access code to the Premium placement test, with the link back to their test (French). */
+export function sendPlacementCodeEmail(to: string, p: { firstName: string; code: string; url: string }) {
+  const extra = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 20px;background:#eef1fb;border-radius:10px"><tr><td align="center" style="padding:16px;font-size:14px;color:#141f4d">Votre code d'accès<br><strong style="font-family:Consolas,Menlo,monospace;font-size:26px;letter-spacing:4px">${esc(p.code)}</strong></td></tr></table>`;
+  return send({
+    to,
+    subject: `${p.firstName}, votre code pour le test de niveau Premium`,
+    html: layout({
+      firstName: p.firstName,
+      intro: "Voici votre code d'accès au test de niveau Premium. Ouvrez votre test avec le bouton ci-dessous, puis saisissez ce code.",
+      extra,
+      button: "Ouvrir mon test Premium",
+      url: p.url,
+      outro: `Le code sert une fois et reste valable 30 jours. Une question ? Écrivez-nous sur WhatsApp au ${esc(PHONE_DISPLAY)}.<br><br>À bientôt,<br>Coach Ish et l’équipe MaelEnglish`,
+    }),
+    text: `Bonjour ${p.firstName},\n\nVotre code d'accès au test de niveau Premium : ${p.code}\n\nOuvrez votre test, puis saisissez ce code : ${p.url}\n\nCoach Ish et l'équipe MaelEnglish`,
+  });
+}
+
 /** MaelEnglish Coaching notifications (French for learners, English for coaches — like the rest). */
 export function sendCoachingEmail(to: string, p: { firstName: string; subject: string; intro: string; button: string; url: string; outro?: string; lang?: "fr" | "en"; /** HTML block under the intro, and its plain-text version. */ extra?: string; extraText?: string }) {
   return send({

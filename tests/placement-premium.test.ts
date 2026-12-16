@@ -6,7 +6,7 @@ import { setAiServicesForTests, type FeedbackService } from "@/lib/ai";
 import { FakeFeedbackService } from "@/lib/ai/fake";
 import { BANK_VERSION, audioKeys } from "@/lib/placement/bank";
 import { attemptState, finalize, saveSelfAssessment, startAttempt, startFree, startUnit, submitLead, submitUnit } from "@/lib/placement/service";
-import { createCodes, premiumCheckout, premiumOffer, redeemCode, savePremiumPrice, startPremium } from "@/lib/placement/premium";
+import { codeRequests, createCodes, premiumCheckout, premiumOffer, redeemCode, requestCode, savePremiumPrice, sendRequestedCode, startPremium } from "@/lib/placement/premium";
 import { draftRoadmap, saveRoadmap } from "@/lib/placement/roadmap";
 import { cleanRoadmap } from "@/lib/placement/roadmap-types";
 import { buildReport } from "@/lib/placement/report";
@@ -110,6 +110,30 @@ describe("Premium access", () => {
     expect((await premiumOffer()).online).toBe(false);
     const { token } = await startPremium(lead);
     await expect(premiumCheckout(token, urls)).rejects.toThrow(/code d'accès/);
+  });
+
+  it("without online payment: the person asks for a code, staff send a one-use code that opens their test", async () => {
+    const t0 = new Date("2026-12-15T10:00:00Z");
+    const { token, id } = await startPremium(lead);
+    expect((await requestCode(token, t0)).notify).toBe(true);
+    // Asking again the same day doesn't email the admins again.
+    expect((await requestCode(token, new Date(t0.getTime() + 3600_000))).notify).toBe(false);
+    let st = await attemptState(token);
+    expect(st.premium).toMatchObject({ status: "pending", codeRequested: true, codeSent: false });
+    expect((await codeRequests()).map((d) => String(d._id))).toEqual([id]);
+
+    const sent = await sendRequestedCode(id, String(new Types.ObjectId()), t0);
+    expect(sent.lead.email).toBe("awa@example.com");
+    expect(sent.url).toContain("/test-de-niveau/passer?reprendre=");
+    expect((await attemptState(token)).premium?.codeSent).toBe(true);
+    const c = await PlacementCode.findOne({ code: sent.code }).lean();
+    expect([c!.maxUses, c!.label, c!.expiresAt?.toISOString().slice(0, 10)]).toEqual([1, "Request: Awa Traoré", "2027-01-14"]);
+
+    await redeemCode(token, sent.code);
+    st = await attemptState(token);
+    expect(st.premium?.status).toBe("unlocked");
+    expect(await codeRequests()).toEqual([]);
+    await expect(sendRequestedCode(id, String(new Types.ObjectId()))).rejects.toThrow(/already open/);
   });
 });
 

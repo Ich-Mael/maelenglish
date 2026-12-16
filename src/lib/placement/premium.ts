@@ -109,6 +109,43 @@ export async function resumeUrl(attemptId: string, path = "/test-de-niveau/passe
   return appUrl(`${path}${token}`);
 }
 
+// ── Code requests (no online payment yet, owner decision 2026-12-15) ────────
+
+/** Ask the team for an access code: `notify` = email the admins (once a day at most per attempt). */
+export async function requestCode(token: string, now = new Date()) {
+  const d = await byToken(token);
+  if (d.tier !== "premium" || !d.lead) throw new PlacementError("Choisissez d'abord le test Premium.");
+  if (isPremium(d)) return { notify: false, attemptId: String(d._id) };
+  const last = d.premium?.codeRequestedAt ? new Date(d.premium.codeRequestedAt).getTime() : 0;
+  const notify = now.getTime() - last > 24 * 3600_000;
+  if (notify) await PlacementAttempt.updateOne({ _id: d._id }, { $set: { "premium.codeRequestedAt": now } });
+  return { notify, attemptId: String(d._id) };
+}
+
+/** Admin list: Premium tests waiting for a code (oldest request first), then the ones sent recently. */
+export async function codeRequests(limit = 50) {
+  return PlacementAttempt.find({ tier: "premium", "premium.status": "pending", "premium.codeRequestedAt": { $ne: null } })
+    .select("lead premium createdAt")
+    .sort({ "premium.codeSentAt": 1, "premium.codeRequestedAt": 1 })
+    .limit(limit)
+    .lean();
+}
+
+/**
+ * Staff answer a code request: a one-use code (valid 30 days) is created for this person and kept on
+ * the attempt; returns it with a link that reopens their test, for the email and WhatsApp.
+ */
+export async function sendRequestedCode(attemptId: string, staffId: string, now = new Date()) {
+  if (!Types.ObjectId.isValid(attemptId)) throw new PlacementError("Test not found.");
+  const d = await PlacementAttempt.findById(attemptId).select("tier premium lead").lean();
+  if (!d || d.tier !== "premium" || !d.lead) throw new PlacementError("Test not found.");
+  if (d.premium?.status === "unlocked") throw new PlacementError("This Premium test is already open.");
+  const expires = new Date(now.getTime() + 30 * 24 * 3600_000).toISOString().slice(0, 10);
+  const [code] = await createCodes(staffId, { count: 1, maxUses: 1, label: `Request: ${d.lead.firstName} ${d.lead.lastName ?? ""}`.trim(), expiresAt: expires });
+  await PlacementAttempt.updateOne({ _id: d._id }, { $set: { "premium.sentCode": code, "premium.codeSentAt": now } });
+  return { code, url: await resumeUrl(attemptId), lead: { firstName: d.lead.firstName, email: d.lead.email, phone: d.lead.phone ?? "" } };
+}
+
 // ── Access codes (Admin → Placement tests → Settings) ───────────────────────
 
 const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // no 0/O, 1/I

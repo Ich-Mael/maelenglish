@@ -9,10 +9,12 @@ import { canUseFeature } from "@/lib/features";
 import { placementReady, placementSettings } from "@/lib/placement/audio";
 import { buildReport, type PlacementReportView } from "@/lib/placement/report";
 import { emailPlacementReport, requestAccess, PlacementReviewError } from "@/lib/placement/admin";
-import { premiumCheckout, premiumOffer, redeemCode, staffUnlock, startPremium } from "@/lib/placement/premium";
+import { premiumCheckout, premiumOffer, redeemCode, requestCode, staffUnlock, startPremium } from "@/lib/placement/premium";
+import { adminEmails } from "@/lib/requests";
+import { displayPhone } from "@/lib/phone";
 import { draftRoadmap } from "@/lib/placement/roadmap";
-import { appUrl } from "@/lib/email";
-import { Payment } from "@/models";
+import { appUrl, sendPlacementCodeRequestEmail } from "@/lib/email";
+import { Payment, PlacementAttempt } from "@/models";
 import { confirmPayment } from "@/lib/payments/service";
 import { sendReceipt } from "@/lib/payments/notify";
 import { RequestError } from "@/lib/requests";
@@ -77,7 +79,7 @@ export async function startPlacementAction(utm: { source?: string; medium?: stri
  */
 export async function startPremiumAction(
   lead: LeadInput,
-  how: { mode: "pay" | "code" | "staff"; code?: string; token?: string; utm?: { source?: string; medium?: string; campaign?: string } },
+  how: { mode: "pay" | "code" | "staff" | "request"; code?: string; token?: string; utm?: { source?: string; medium?: string; campaign?: string } },
 ): Promise<{ ok: true; token: string; state?: AttemptState; payUrl?: string } | Fail> {
   return guard(async () => {
     if (!(await placementReady()).ready) return { ok: false as const, error: CLOSED };
@@ -89,6 +91,10 @@ export async function startPremiumAction(
     const { token } = await startPremium(lead, { utm: how.utm, reuseToken: how.token });
     if (how.mode === "code") await redeemCode(token, how.code);
     else if (how.mode === "staff") await staffUnlock(token);
+    else if (how.mode === "request") {
+      const err = await askForCode(token);
+      if (err) return { ok: false as const, error: err };
+    }
     else {
       const r = await premiumCheckout(token, {
         notifyUrl: appUrl("/api/payments/notify"),
@@ -101,13 +107,42 @@ export async function startPremiumAction(
   });
 }
 
-/** A pending Premium attempt: try again to pay, or enter a code. */
-export async function unlockPremiumAction(token: string, how: { mode: "pay" | "code"; code?: string }): Promise<{ ok: true; state?: AttemptState; payUrl?: string } | Fail> {
+/**
+ * No online payment yet (owner decision 2026-12-15): the person asks the team for a code; the admins
+ * are emailed (after the response) with a link to send it. Returns an error message, or null.
+ */
+async function askForCode(token: string): Promise<string | null> {
+  const all = await hitRateLimit("placement-code-request:all", 60, 3600_000);
+  if (!all.allowed) return "Trop de demandes en ce moment : réessayez dans une heure ou écrivez-nous sur WhatsApp.";
+  const r = await requestCode(token);
+  if (r.notify) after(() => notifyCodeRequest(r.attemptId));
+  return null;
+}
+
+async function notifyCodeRequest(attemptId: string) {
+  try {
+    const d = await PlacementAttempt.findById(attemptId).select("lead").lean();
+    const to = await adminEmails();
+    if (!d?.lead || !to.length) return;
+    const l = d.lead;
+    await sendPlacementCodeRequestEmail(to, { name: `${l.firstName} ${l.lastName ?? ""}`.trim(), email: l.email, phone: l.phone ? displayPhone(l.phone) : "", field: l.field ?? "", url: appUrl(`/admin/test-de-niveau/${attemptId}`) });
+  } catch (e) {
+    console.error("[placement] code request email", e); // the request is saved anyway
+  }
+}
+
+/** A pending Premium attempt: try again to pay, enter a code, or ask for one. */
+export async function unlockPremiumAction(token: string, how: { mode: "pay" | "code" | "request"; code?: string }): Promise<{ ok: true; state?: AttemptState; payUrl?: string } | Fail> {
   return guard(async () => {
     const rl = await hitRateLimit(`placement-premium:${await clientIp()}`, 10, 3600_000);
     if (!rl.allowed) return { ok: false as const, error: "Trop d'essais : réessayez dans une heure." };
     if (how.mode === "code") {
       await redeemCode(token, how.code);
+      return { ok: true as const, state: await attemptState(token) };
+    }
+    if (how.mode === "request") {
+      const err = await askForCode(token);
+      if (err) return { ok: false as const, error: err };
       return { ok: true as const, state: await attemptState(token) };
     }
     const r = await premiumCheckout(token, {

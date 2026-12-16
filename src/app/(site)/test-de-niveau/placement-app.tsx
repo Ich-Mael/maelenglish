@@ -287,6 +287,14 @@ export function PlacementApp({ diagnosticOn, offer, staff }: { diagnosticOn: boo
       go(timedOut ? { k: "timeup", next } : next);
     });
 
+  /** A Premium test still locked (a code was asked for): its waiting screen. */
+  const premiumWaiting = (t: string, st: AttemptState) => {
+    store({ token: t, premium: true });
+    setToken(t);
+    applyState(st);
+    setDismissed(true);
+    go({ k: "premium-pending" });
+  };
   const premiumOpened = (t: string, st: AttemptState) => {
     store({ token: t, premium: true });
     setToken(t);
@@ -333,6 +341,7 @@ export function PlacementApp({ diagnosticOn, offer, staff }: { diagnosticOn: boo
           pendingToken={saved?.premium && !saved.done ? saved.token : undefined}
           onBack={() => router.push("/test-de-niveau")}
           onOpened={premiumOpened}
+          onRequested={premiumWaiting}
           onPay={(t, url) => {
             store({ token: t, premium: true });
             window.location.href = url;
@@ -347,7 +356,9 @@ export function PlacementApp({ diagnosticOn, offer, staff }: { diagnosticOn: boo
         <PremiumPending
           token={token}
           offer={offer}
+          requested={!!state?.premium?.codeRequested}
           onOpened={(st) => premiumOpened(token, st)}
+          onRequested={(st) => applyState(st)}
           onRestart={restart}
         />
       </div>
@@ -1225,26 +1236,29 @@ function LeadForm({ token, onDone }: { token: string; onDone: (r: { firstName: s
 // ── Free or Premium ─────────────────────────────────────────────────────────
 
 /** Premium: the details first (the result and the roadmap are emailed), then pay online or enter an access code. */
-function PremiumStart({ offer, staff, pendingToken, onBack, onOpened, onPay }: { offer: PremiumOfferView; staff: boolean; pendingToken?: string; onBack: () => void; onOpened: (token: string, st: AttemptState) => void; onPay: (token: string, url: string) => void }) {
+function PremiumStart({ offer, staff, pendingToken, onBack, onOpened, onRequested, onPay }: { offer: PremiumOfferView; staff: boolean; pendingToken?: string; onBack: () => void; onOpened: (token: string, st: AttemptState) => void; onRequested: (token: string, st: AttemptState) => void; onPay: (token: string, url: string) => void }) {
   const { v, setV } = useLead();
   const [code, setCode] = useState("");
-  const [withCode, setWithCode] = useState(!offer.online);
+  // Without online payment (owner decision 2026-12-15) the person asks the team for a code by default.
+  const [how, setHow] = useState<"pay" | "code" | "request">(offer.online ? "pay" : "request");
+  const withCode = how === "code";
   const [error, setError] = useState<{ text: string; field?: string } | null>(null);
   const [pending, start] = useTransition();
-  const go = (mode: "pay" | "code" | "staff") =>
+  const go = (mode: "pay" | "code" | "staff" | "request") =>
     start(async () => {
       setError(null);
       const q = new URLSearchParams(window.location.search);
       const r = await startPremiumAction(v, { mode, code, token: pendingToken, utm: { source: q.get("utm_source") ?? "", medium: q.get("utm_medium") ?? "", campaign: q.get("utm_campaign") ?? "" } });
       if (!r.ok) return setError({ text: r.error, field: r.field });
       if (r.payUrl) return onPay(r.token, r.payUrl);
+      if (r.state?.premium?.status === "pending") return onRequested(r.token, r.state);
       if (r.state) onOpened(r.token, r.state);
     });
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        go(withCode ? "code" : "pay");
+        go(how);
       }}
       className="grid gap-5 rounded-[2rem] border border-border bg-card p-6 sm:p-8"
       noValidate
@@ -1261,21 +1275,31 @@ function PremiumStart({ offer, staff, pendingToken, onBack, onOpened, onPay }: {
         <legend className="sr-only">Mode de paiement</legend>
         {offer.online && (
           <label className="flex items-start gap-3">
-            <input type="radio" name="how" checked={!withCode} onChange={() => setWithCode(false)} className="mt-1 size-5 accent-[var(--color-primary)]" />
+            <input type="radio" name="how" checked={how === "pay"} onChange={() => setHow("pay")} className="mt-1 size-5 accent-[var(--color-primary)]" />
             <span>
               <strong className="text-brand-deep">{fr(`Payer ${fcfa(offer.priceFcfa)} en ligne`)}</strong>
               <span className="block text-sm text-muted-foreground">{fr("Orange Money, Moov Money, Wave ou carte bancaire. Le test s'ouvre dès que le paiement est confirmé.")}</span>
             </span>
           </label>
         )}
+        {!offer.online && (
+          <label className="flex items-start gap-3">
+            <input type="radio" name="how" checked={how === "request"} onChange={() => setHow("request")} className="mt-1 size-5 accent-[var(--color-primary)]" />
+            <span>
+              <strong className="text-brand-deep">{fr("Je demande mon code d'accès")}</strong>
+              <span className="block text-sm text-muted-foreground">
+                {fr(`L'équipe MaelEnglish vous contacte pour le paiement${offer.priceFcfa > 0 ? ` (${fcfa(offer.priceFcfa)})` : ""}, puis vous envoie votre code par email.`)}
+              </span>
+            </span>
+          </label>
+        )}
         <label className="flex items-start gap-3">
-          <input type="radio" name="how" checked={withCode} onChange={() => setWithCode(true)} className="mt-1 size-5 accent-[var(--color-primary)]" />
+          <input type="radio" name="how" checked={withCode} onChange={() => setHow("code")} className="mt-1 size-5 accent-[var(--color-primary)]" />
           <span className="grid gap-2">
             <strong className="text-brand-deep">{fr("J'ai un code d'accès")}</strong>
             {withCode && (
               <input value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="ABCD-EFGH" aria-label="Code d'accès" aria-invalid={error?.field === "code"} autoCapitalize="characters" className={cn(input, "max-w-xs font-mono tracking-widest")} />
             )}
-            {!offer.online && <span className="text-sm text-muted-foreground">{fr("Le paiement en ligne n'est pas encore ouvert : demandez votre code à l'équipe sur WhatsApp.")}</span>}
           </span>
         </label>
       </fieldset>
@@ -1287,7 +1311,7 @@ function PremiumStart({ offer, staff, pendingToken, onBack, onOpened, onPay }: {
       <div className="flex flex-wrap items-center gap-3">
         <button type="submit" disabled={pending} className={cn(BUTTON.coral, "w-full sm:w-fit")}>
           {pending ? <Loader2 className="size-5 animate-spin" aria-hidden /> : withCode ? <KeyRound className="size-5" aria-hidden /> : null}
-          {withCode ? "Valider mon code" : `Payer ${fcfa(offer.priceFcfa)}`} <ArrowRight className="size-5" aria-hidden />
+          {how === "code" ? "Valider mon code" : how === "request" ? "Demander mon code" : `Payer ${fcfa(offer.priceFcfa)}`} <ArrowRight className="size-5" aria-hidden />
         </button>
         <button type="button" onClick={onBack} className="font-semibold text-muted-foreground underline">
           Retour
@@ -1304,7 +1328,7 @@ function PremiumStart({ offer, staff, pendingToken, onBack, onOpened, onPay }: {
 }
 
 /** A Premium test waiting for its payment (came back without paying, or the operator hasn't confirmed yet). */
-function PremiumPending({ token, offer, onOpened, onRestart }: { token: string; offer: PremiumOfferView; onOpened: (st: AttemptState) => void; onRestart: () => void }) {
+function PremiumPending({ token, offer, requested, onOpened, onRequested, onRestart }: { token: string; offer: PremiumOfferView; requested: boolean; onOpened: (st: AttemptState) => void; onRequested: (st: AttemptState) => void; onRestart: () => void }) {
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
   const [pending, start] = useTransition();
@@ -1316,12 +1340,13 @@ function PremiumPending({ token, offer, onOpened, onRestart }: { token: string; 
       if (r.state.premium?.status === "unlocked") return onOpened(r.state);
       setError("Le paiement n'est pas encore confirmé. Si vous l'avez validé sur votre téléphone, patientez une minute puis réessayez.");
     });
-  const unlock = (mode: "pay" | "code") =>
+  const unlock = (mode: "pay" | "code" | "request") =>
     start(async () => {
       setError("");
       const r = await unlockPremiumAction(token, { mode, code });
       if (!r.ok) return setError(r.error);
       if (r.payUrl) window.location.href = r.payUrl;
+      else if (r.state?.premium?.status === "pending") onRequested(r.state);
       else if (r.state) onOpened(r.state);
     });
   return (
@@ -1331,18 +1356,32 @@ function PremiumPending({ token, offer, onOpened, onRestart }: { token: string; 
           <Crown className="size-4" aria-hidden /> Test de niveau Premium
         </p>
         <h2 className="font-heading text-2xl font-extrabold text-brand-deep">{fr("Votre test vous attend")}</h2>
-        <p className="text-muted-foreground">{fr("Il s'ouvre dès que votre paiement est confirmé, ou avec un code d'accès.")}</p>
+        <p className="text-muted-foreground">{fr(offer.online ? "Il s'ouvre dès que votre paiement est confirmé, ou avec un code d'accès." : "Il s'ouvre avec votre code d'accès.")}</p>
       </div>
-      <div className="flex flex-wrap gap-3">
-        <button type="button" onClick={check} disabled={pending} className={cn(BUTTON.blue, "h-12 px-5 text-base")}>
-          {pending ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <RotateCcw className="size-4" aria-hidden />} {fr("J'ai payé : vérifier")}
-        </button>
-        {offer.online && (
-          <button type="button" onClick={() => unlock("pay")} disabled={pending} className={cn(BUTTON.coral, "h-12 px-5 text-base")}>
-            {fr(`Payer ${fcfa(offer.priceFcfa)}`)}
-          </button>
-        )}
-      </div>
+      {requested && !offer.online && (
+        <p className="flex gap-2 rounded-2xl bg-brand-soft p-4 text-brand-deep">
+          <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden />
+          <span>{fr(`Votre demande est envoyée. L'équipe MaelEnglish vous contacte pour le paiement${offer.priceFcfa > 0 ? ` (${fcfa(offer.priceFcfa)})` : ""}, puis vous envoie votre code par email. Saisissez-le ici, ou ouvrez le lien de l'email.`)}</span>
+        </p>
+      )}
+      {(offer.online || !requested) && (
+        <div className="flex flex-wrap gap-3">
+          {offer.online ? (
+            <>
+              <button type="button" onClick={check} disabled={pending} className={cn(BUTTON.blue, "h-12 px-5 text-base")}>
+                {pending ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <RotateCcw className="size-4" aria-hidden />} {fr("J'ai payé : vérifier")}
+              </button>
+              <button type="button" onClick={() => unlock("pay")} disabled={pending} className={cn(BUTTON.coral, "h-12 px-5 text-base")}>
+                {fr(`Payer ${fcfa(offer.priceFcfa)}`)}
+              </button>
+            </>
+          ) : (
+            <button type="button" onClick={() => unlock("request")} disabled={pending} className={cn(BUTTON.coral, "h-12 px-5 text-base")}>
+              {pending ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null} {fr("Demander mon code d'accès")}
+            </button>
+          )}
+        </div>
+      )}
       <form
         className="flex flex-wrap items-end gap-2"
         onSubmit={(e) => {

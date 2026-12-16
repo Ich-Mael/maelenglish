@@ -80,6 +80,11 @@ const placementAttemptSchema = new Schema(
         paymentId: { type: Schema.Types.ObjectId, ref: "Payment", default: null },
         code: { type: String, default: "" },
         unlockedAt: { type: Date, default: null },
+        /** No online payment yet (owner decision 2026-12-15): the person asks the team for a code; admins are emailed. */
+        codeRequestedAt: { type: Date, default: null },
+        /** The code an admin created for this request and sent (email, and WhatsApp by hand). */
+        sentCode: { type: String, default: "" },
+        codeSentAt: { type: Date, default: null },
       },
       default: null,
       _id: false,
