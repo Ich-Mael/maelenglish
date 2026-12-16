@@ -2,7 +2,7 @@
 
 import { useRef, useState, useTransition } from "react";
 import Link from "next/link";
-import { ArrowRight, BriefcaseBusiness, CalendarCheck, CheckCircle2, Crown, Heart, Hourglass, Loader2, Mail, Map as MapIcon, MessagesSquare, Printer, RotateCcw, Share2, Sparkles, Target, Volume2 } from "lucide-react";
+import { ArrowRight, BriefcaseBusiness, CalendarCheck, CheckCircle2, Heart, Hourglass, Loader2, Mail, Map as MapIcon, MessagesSquare, Printer, RotateCcw, Share2, Sparkles, Target, Volume2 } from "lucide-react";
 import { BUTTON, WhatsAppButton } from "@/components/site/ui";
 import { fr } from "@/lib/diagnostic/questions";
 import { COUNTRIES } from "@/lib/countries";
@@ -18,10 +18,9 @@ import { cn } from "cn";
  * (speaking level, the person's own sentences corrected), strengths, priorities, perception, the
  * recommended Essentials programme, today's words for their job, « Demander mon accès » (a sign-up
  * request with the result), share, print. French (public site). The free test (owner decision
- * 2026-12-12) shows the level, score and bars with the Premium offer; Premium adds the rest and the
+ * 2026-12-12) shows the level, score and bars only (no Premium card since 2026-12-15); Premium adds the rest and the
  * 3-month roadmap once a coach has published it.
  */
-const fcfa = (n: number) => `${new Intl.NumberFormat("fr-FR").format(n).replace(/[  ]/g, " ")} FCFA`;
 
 const SCALE = ["Pré-A1", "A1", "A2", "B1", "B2", "C1"];
 const WHATSAPP = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent("Bonjour Coach Ish, je viens de passer le test de niveau MaelEnglish et j'aimerais en parler.")}`;
@@ -178,7 +177,6 @@ export function PlacementReport({ report: r, emailedTo, token, diagnosticOn, onR
         </section>
       )}
 
-      {r.tier === "free" && r.premiumPrice !== null && <PremiumUpsell price={r.premiumPrice} />}
 
       {r.roadmap && <Roadmap plan={r.roadmap} />}
       {r.roadmapPending && (
@@ -330,29 +328,6 @@ export function PlacementReport({ report: r, emailedTo, token, diagnosticOn, onR
         )}
       </div>
     </article>
-  );
-}
-
-/** Free result: what the Premium test adds, and its link (a new test, chosen at the start). */
-function PremiumUpsell({ price }: { price: number }) {
-  return (
-    <section className="no-print relative grid gap-4 overflow-clip rounded-[2rem] bg-gradient-to-br from-primary to-brand-deep p-6 text-white sm:p-8">
-      <span aria-hidden className="pointer-events-none absolute -top-16 -right-16 size-56 rounded-full bg-[radial-gradient(circle,rgb(255_87_87/0.3),transparent_70%)]" />
-      <p className="relative flex items-center gap-2 text-sm font-bold tracking-wide text-white/85 uppercase">
-        <Crown className="size-4" aria-hidden /> Test de niveau Premium{price > 0 ? ` · ${fcfa(price)}` : ""}
-      </p>
-      <h2 className="relative font-heading text-2xl font-extrabold">{fr("Allez plus loin : votre oral et votre plan sur 3 mois")}</h2>
-      <ul className="relative grid gap-2">
-        {["Une conversation de 3 minutes avec Anisha de Team Ish, et vos phrases corrigées", "Une analyse détaillée : points forts, priorités, mots de votre métier", "Votre feuille de route personnelle sur 3 mois, relue par un coach"].map((x) => (
-          <li key={x} className="flex gap-2">
-            <CheckCircle2 className="mt-0.5 size-5 shrink-0" aria-hidden /> {fr(x)}
-          </li>
-        ))}
-      </ul>
-      <Link href="/test-de-niveau/passer?offre=premium" className="relative inline-flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-white px-6 font-heading text-lg font-extrabold text-brand-deep shadow-[0_6px_0_0_rgb(0_0_0/0.25)] active:translate-y-1 active:shadow-none sm:w-fit">
-        Passer le test Premium <ArrowRight className="size-5" aria-hidden />
-      </Link>
-    </section>
   );
 }
 

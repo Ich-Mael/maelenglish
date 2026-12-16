@@ -10,6 +10,8 @@ export default function sitemap(): MetadataRoute.Sitemap {
       changeFrequency: "monthly" as const,
       priority: p.featured ? 0.9 : 0.8,
     })),
+    { url: `${SITE_URL}/test-de-niveau`, changeFrequency: "monthly", priority: 0.8 },
+    { url: `${SITE_URL}/diagnostic`, changeFrequency: "monthly", priority: 0.7 },
     { url: `${SITE_URL}/coaching`, changeFrequency: "monthly", priority: 0.7 },
     { url: `${SITE_URL}/inscription`, changeFrequency: "yearly", priority: 0.6 },
     { url: `${SITE_URL}/confidentialite`, changeFrequency: "yearly", priority: 0.2 },

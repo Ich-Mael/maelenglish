@@ -17,7 +17,7 @@ export const METHOD_FACTS = [
 /** Verifiable figures only (from the catalogue and the founder's own record). */
 export const STATS = [
   { value: "40", suffix: "+", label: "Professionnels formés par Coach Ish" },
-  { value: String(PROGRAMS.length), suffix: "", label: "Programmes, de l'anglais général aux métiers" },
+  { value: String(PROGRAMS.length), suffix: "", label: "Programmes d'anglais pour votre métier" },
   { value: "100", suffix: " %", label: "En ligne, sur ordinateur ou téléphone" },
 ];
 

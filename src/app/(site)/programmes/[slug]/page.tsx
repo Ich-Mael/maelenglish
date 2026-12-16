@@ -40,7 +40,9 @@ export function generateStaticParams() {
 export async function generateMetadata({ params }: PageProps<"/programmes/[slug]">): Promise<Metadata> {
   const p = findProgram((await params).slug);
   if (!p) return {};
-  const description = `${p.tagline}. ${p.summary}`;
+  // Search engines cut descriptions past ~160 characters: the summary alone when both are too long.
+  const full = `${p.tagline}. ${p.summary}`;
+  const description = full.length > 160 ? p.summary : full;
   return {
     title: { absolute: `${p.name} — ${p.tagline}` },
     description,

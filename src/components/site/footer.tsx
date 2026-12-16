@@ -18,7 +18,7 @@ export function SiteFooter() {
         <div>
           <Image src="/images/maelenglish-logo-light.webp" alt="MaelEnglish" width={800} height={259} className="h-auto w-44" />
           <p className="mt-4 max-w-xs text-sm">
-            L&apos;anglais général, puis l&apos;anglais de votre métier. 100 % en ligne, avec un coach qui corrige chaque étape.
+            L&apos;anglais de votre métier, 100 % en ligne, avec un coach qui corrige chaque étape.
           </p>
         </div>
         <FooterCol title="Programmes">

@@ -11,7 +11,7 @@ import { StartLink } from "./start-links";
 
 export const metadata: Metadata = {
   title: "Test de niveau d'anglais professionnel gratuit",
-  description: "Gratuit, en 25 minutes : votre niveau d'anglais professionnel (A1 à C1) en grammaire, vocabulaire et écoute. En Premium : une conversation avec Team Ish, une analyse détaillée et votre feuille de route sur 3 mois.",
+  description: "Test d'anglais gratuit en 25 minutes : votre niveau (A1 à C1) en grammaire, vocabulaire et écoute. En Premium, votre oral et un plan sur 3 mois.",
   alternates: { canonical: "/test-de-niveau" },
 };
 

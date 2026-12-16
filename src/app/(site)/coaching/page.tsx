@@ -11,7 +11,7 @@ import { GOAL_ICONS } from "@/components/site/icons";
 export const metadata: Metadata = {
   title: "Coaching premium en anglais : entretien, présentation, examen",
   description:
-    "MaelEnglish Coaching, l’offre premium : des cours individuels avec votre coach pour un objectif précis — entretien, présentation, négociation, examen (IELTS, TOEFL). 100 % en ligne.",
+    "Coaching premium en anglais : des cours individuels pour réussir un entretien, une présentation, une négociation ou un examen (IELTS, TOEFL).",
   alternates: { canonical: "/coaching" },
 };
 

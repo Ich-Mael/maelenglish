@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Image from "next/image";
 import { WhenLaunched } from "@/components/features/feature-gate";
 import Link from "next/link";
@@ -13,6 +14,8 @@ import { Photo } from "@/components/site/photo";
 import { BUTTON, Container, PhraseCard, SectionHead, WhatsAppButton } from "@/components/site/ui";
 import { JsonLd, organizationJsonLd } from "@/components/site/json-ld";
 import { FounderSection } from "@/components/site/founder";
+
+export const metadata: Metadata = { alternates: { canonical: "/" } };
 
 const featured = PROGRAMS.find((p) => p.featured);
 const jobs = PROGRAMS.filter((p) => !p.featured);
