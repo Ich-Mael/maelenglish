@@ -72,6 +72,18 @@ describe("answer-key check (pure)", () => {
     expect(b.key[0].answers).toEqual([qs[0].correctOptionId.toUpperCase()]);
   });
 
+  it("error correction: the AI's wrong words become the Lab's [wrong => right] mark; unusable items are dropped", () => {
+    const draft = { title: "T", instructions: "", maelTip: "", durationMin: 5, country: "BF", city: "", items: [
+      { sentence: "I am agree with you.", error: "am agree", corrections: ["agree", "am agree"], explanation: "x" },
+      { sentence: "He is engineer.", error: "is engineer", corrections: ["is an engineer"], explanation: "" },
+      { sentence: "Fine sentence.", error: "not there", corrections: ["x"], explanation: "" },
+    ] };
+    const items = (toLab("error_correction", draft).content as { items: { text: string }[] }).items;
+    expect(items.map((i) => i.text)).toEqual(["I [am agree => agree] with you.", "He [is engineer => is an engineer]."]);
+    const b = blindView("error_correction", { items }, [])!;
+    expect(b.key[1]).toEqual({ item: "Sentence 2", answers: ["He is an engineer."] });
+  });
+
   it("matching pairs: the right side is shuffled and the key follows it", () => {
     const pairs = ["a", "b", "c", "d"].map((x, i) => ({ id: `p${i}`, left: `L${x}`, right: `R${x}`, explanation: "", audioMediaId: "" }));
     const b = blindView("match_pairs", { pairs }, [])!;

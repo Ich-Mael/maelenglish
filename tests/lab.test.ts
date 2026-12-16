@@ -8,7 +8,7 @@ import * as content from "@/lib/admin/content";
 import * as lab from "@/lib/lab/service";
 import { can } from "@/lib/admin/permissions";
 import { cleanContent, contentProblem } from "@/lib/lab/content";
-import { parseMcqList, parseTime, formatTime, parseGaps, lineOfGap, autoBlank, docSentences, firstLetters, matchScreens, sentenceText, sentenceTiles } from "@/lib/lab/types";
+import { parseErrorItem, parseMcqList, parseTime, formatTime, parseGaps, lineOfGap, autoBlank, docSentences, firstLetters, matchScreens, sentenceText, sentenceTiles } from "@/lib/lab/types";
 import { gradeActivity } from "@/lib/lab/grade";
 import { partnerColumn } from "@/components/lab/shell/shuffle";
 import { SELF_OK, SELF_REDO, phraseAccuracy } from "@/lib/lab/speech";
@@ -390,5 +390,43 @@ describe("multiple choice (pure)", () => {
       ["She has worked here ___ 2019.", ["for", "since"], "b", "Point de départ."],
       ["Could you ___ it?", ["send", "sending"], "a", ""],
     ]);
+  });
+});
+
+describe("error correction (pure)", () => {
+  const content = cleanContent("error_correction", {
+    json: JSON.stringify({
+      items: [
+        { id: "e1", text: "I [am agree => agree] with your proposal.", explanation: "« agree » est un verbe." },
+        { id: "e2", text: "He is [=> an] engineer." },
+        { id: "e3", text: "I have worked here [since => for] three years." },
+        { id: "e4", text: "No mistake marked here." },
+      ],
+    }),
+  });
+
+  it("reads the marked mistake: what the learner sees, the wrong words and the right sentences", () => {
+    expect(parseErrorItem("I [am agree => agree] with your proposal.")).toMatchObject({ shown: "I am agree with your proposal.", wrong: "am agree", wrongFrom: 1, wrongTo: 2, corrects: ["I agree with your proposal."] });
+    expect(parseErrorItem("He is [=> an] engineer.")).toMatchObject({ shown: "He is engineer.", wrong: "", corrects: ["He is an engineer."] });
+    expect(parseErrorItem("We [discuss about => discuss | talk about] it.")!.corrects).toEqual(["We discuss it.", "We talk about it."]);
+    expect(parseErrorItem("No marker.")).toBeNull();
+    expect(parseErrorItem("Two [a => b] marks [c => d].")).toBeNull();
+    expect(parseErrorItem("Same [a => a].")).toBeNull();
+  });
+
+  it("says which sentence isn't marked", () => {
+    expect(contentProblem("error_correction", content)).toMatch(/^Sentence 4: mark its mistake once/);
+    expect(contentProblem("error_correction", { items: content.items.slice(0, 3) })).toBeNull();
+  });
+
+  it("grades the rebuilt sentence: any selection that gives a right sentence counts", () => {
+    const g = gradeActivity("error_correction", content, {
+      e1: { from: 1, to: 1, text: "" }, // deletes « am »
+      e2: { from: 1, to: 2, text: "is an engineer" },
+      e3: { from: 3, to: 3, text: "Since" }, // unchanged: still wrong
+    });
+    expect(g.items.slice(0, 3).map((i) => i.correct)).toEqual([true, true, false]);
+    expect(gradeActivity("error_correction", content, { e1: { from: 1, to: 2, text: "AGREE" } }).items[0].correct).toBe(true);
+    expect(gradeActivity("error_correction", content, { e1: "agree" }).items[0].correct).toBe(false);
   });
 });

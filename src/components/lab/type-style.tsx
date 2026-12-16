@@ -47,6 +47,12 @@ export const TYPE_LOOK: Record<ActivityType, { band: string; tile: string; examp
     example: "E.g. Since ou for ?",
     perks: ["One question per screen", "2 to 5 answers, shuffled", "Explanation after checking"],
   },
+  error_correction: {
+    band: "bg-gradient-to-br from-white via-white to-coral-soft text-primary",
+    tile: "bg-brand-soft text-primary",
+    example: "E.g. « I am agree » : les pièges des francophones",
+    perks: ["Tap the mistake", "Type the correction", "Explanation after checking"],
+  },
   match_pairs: {
     band: "bg-gradient-to-br from-brand-soft via-brand-soft to-white text-primary",
     tile: "bg-brand-soft text-primary",
@@ -104,11 +110,10 @@ export const TYPE_LOOK: Record<ActivityType, { band: string; tile: string; examp
 };
 
 /** Types drawn on a light band (blue on white) rather than a dark one. */
-export const isLightType = (t: ActivityType) => t === "mcq" || t === "fill_gaps" || t === "sentence_builder" || t === "match_pairs" || t === "complete_words" || t === "writing_task";
+export const isLightType = (t: ActivityType) => t === "mcq" || t === "error_correction" || t === "fill_gaps" || t === "sentence_builder" || t === "match_pairs" || t === "complete_words" || t === "writing_task";
 
 /** Exercises planned in the catalogue (shown as « coming next »). */
 export const COMING_NEXT = [
-  { name: "Error hunt", skill: "language" as SkillFamily },
   { name: "Reorder paragraphs", skill: "reading" as SkillFamily },
   { name: "Minimal pairs", skill: "pronunciation" as SkillFamily },
   { name: "Tone switcher", skill: "writing" as SkillFamily },
@@ -158,6 +163,16 @@ export function TypeArt({ type, className }: { type: ActivityType; className?: s
               <span className={cn("h-1 rounded-full", i === 1 ? "bg-primary/50" : "bg-primary/20")} style={{ width: `${[48, 64, 40][i]}px` }} />
             </span>
           ))}
+        </div>
+      )}
+      {type === "error_correction" && (
+        <div className="grid gap-2" lang="en">
+          <div className="flex flex-wrap items-center gap-1 text-[11px] font-semibold text-brand-deep">
+            <span>I</span>
+            <span className="rounded-md border-2 border-coral bg-white px-1 text-coral-dark line-through">am agree</span>
+            <span>with you.</span>
+          </div>
+          <span className="flex h-6 w-28 items-center rounded-md border-2 border-primary bg-white px-1.5 text-[11px] font-bold text-primary">agree</span>
         </div>
       )}
       {type === "fill_gaps" && (

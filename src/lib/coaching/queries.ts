@@ -160,7 +160,7 @@ export async function loadSubmissions(v: Viewer, coaching: Pick<CoachingDoc, "_i
 export async function assignOptions() {
   const [courses, acts] = await Promise.all([
     Course.find({}).select("title isPublished").sort({ title: 1 }).lean(),
-    Activity.find({ status: "ready", type: { $in: ["speaking_challenge", "role_play", "listen_choose", "mcq", "fill_gaps", "listen_fill_gaps", "sentence_builder", "match_pairs", "listen_match", "true_false_ng", "complete_words", "repeat_after", "dictation"] } })
+    Activity.find({ status: "ready", type: { $in: ["speaking_challenge", "role_play", "listen_choose", "mcq", "error_correction", "fill_gaps", "listen_fill_gaps", "sentence_builder", "match_pairs", "listen_match", "true_false_ng", "complete_words", "repeat_after", "dictation"] } })
       .select("title type level tags")
       .sort({ title: 1 })
       .lean(),

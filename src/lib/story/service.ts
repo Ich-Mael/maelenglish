@@ -32,7 +32,7 @@ const PROFILE = "default";
 const UNIVERSAL_FACTS = new Set(["learner_job", "learner_country", "learner_hometown", "learner_job_description"]);
 export const VOICE_OUT = "Your voice minutes for this season are used up: ask your coach for more.";
 /** Lab types played inside an episode (the coach-reviewed writing task and role-plays aren't). */
-export const STORY_STEP_TYPES = ["listen_choose", "mcq", "fill_gaps", "listen_fill_gaps", "sentence_builder", "match_pairs", "listen_match", "true_false_ng", "complete_words", "repeat_after", "dictation"] as const;
+export const STORY_STEP_TYPES = ["listen_choose", "mcq", "error_correction", "fill_gaps", "listen_fill_gaps", "sentence_builder", "match_pairs", "listen_match", "true_false_ng", "complete_words", "repeat_after", "dictation"] as const;
 
 // ── Profile (the learner's character) ────────────────────────────────────
 

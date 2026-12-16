@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { AudioLines, ListChecks, Blocks, BookOpen, Ear, FileSearch, Keyboard, PenLine, Speech, SpellCheck, Link2, MessagesSquare, Check, ChevronDown, Clock, EyeOff, Headphones, Lock, Mic, Sparkles, Target, TextCursorInput, Trophy } from "lucide-react";
+import { AudioLines, ListChecks, Eraser, Blocks, BookOpen, Ear, FileSearch, Keyboard, PenLine, Speech, SpellCheck, Link2, MessagesSquare, Check, ChevronDown, Clock, EyeOff, Headphones, Lock, Mic, Sparkles, Target, TextCursorInput, Trophy } from "lucide-react";
 import type { ModuleOutline, Outline, StepOutline, StepState, UnitOutline } from "@/lib/learn/progress";
 import { examPath, stepPath } from "@/lib/learn/paths";
 import { formatDate } from "./ui";
@@ -13,6 +13,7 @@ const STEP_ICON: Record<string, React.ComponentType<{ className?: string }>> = {
   activity: Sparkles,
   listen_choose: Headphones,
   mcq: ListChecks,
+  error_correction: Eraser,
   fill_gaps: TextCursorInput,
   listen_fill_gaps: AudioLines,
   sentence_builder: Blocks,

@@ -95,6 +95,7 @@ async function logRun(r: { kind: "generate" | "checks" | "revise" | "variant"; a
 const SKILLS_OF: Record<StudioType, Skill[]> = {
   fill_gaps: ["grammar", "vocabulary"],
   mcq: ["grammar", "vocabulary"],
+  error_correction: ["grammar", "vocabulary"],
   listen_choose: ["listening"],
   true_false_ng: ["reading"],
   match_pairs: ["vocabulary"],

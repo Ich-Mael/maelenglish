@@ -1,4 +1,4 @@
-import { parseGaps, sentenceText, type ActivityType, type McqContent, type GapsContent, type ListeningContent, type MatchContent, type SentenceContent, type TfngContent, type CompleteWordsContent, type RepeatContent, type DictationContent } from "./types";
+import { applyErrorAnswer, parseErrorItem, parseGaps, sentenceText, type ActivityType, type ErrorAnswer, type ErrorContent, type McqContent, type GapsContent, type ListeningContent, type MatchContent, type SentenceContent, type TfngContent, type CompleteWordsContent, type RepeatContent, type DictationContent } from "./types";
 import { DICTATION_PASS, phraseAccuracy, repeatPassed } from "./speech";
 import { normalizeEnglish } from "@/lib/ai/text";
 import { matchAnswer } from "./match";
@@ -22,6 +22,15 @@ export function checkItem(type: ActivityType, content: unknown, itemId: string, 
     case "mcq": {
       const q = (content as McqContent).questions.find((x) => x.id === itemId);
       return !!q && answer === q.correctOptionId;
+    }
+    case "error_correction": {
+      // The sentence rebuilt with the learner's replacement must be one of the right sentences.
+      const it = (content as ErrorContent).items.find((x) => x.id === itemId);
+      const p = it ? parseErrorItem(it.text) : null;
+      const a = answer as Partial<ErrorAnswer> | null;
+      if (!p || !a || !Number.isInteger(a.from) || !Number.isInteger(a.to) || typeof a.text !== "string" || a.text.length > 300) return false;
+      const fixed = normalizeEnglish(applyErrorAnswer(p.words, a as ErrorAnswer));
+      return p.corrects.some((c) => normalizeEnglish(c) === fixed);
     }
     case "fill_gaps":
     case "listen_fill_gaps": {
@@ -69,6 +78,8 @@ export function itemIds(type: ActivityType, content: unknown): string[] {
       return (content as ListeningContent).questions.map((q) => q.id);
     case "mcq":
       return (content as McqContent).questions.map((q) => q.id);
+    case "error_correction":
+      return (content as ErrorContent).items.map((i) => i.id);
     case "fill_gaps":
     case "listen_fill_gaps":
       return parseGaps(content as GapsContent).gaps.map((g) => g.id);

@@ -4,7 +4,7 @@
  * rules in `content.ts`, its editor in components/lab/editors and its player in components/lab/players.
  */
 
-export const ACTIVITY_TYPES = ["listen_choose", "mcq", "fill_gaps", "listen_fill_gaps", "sentence_builder", "match_pairs", "listen_match", "true_false_ng", "complete_words", "repeat_after", "writing_task", "dictation", "role_play", "speaking_challenge"] as const;
+export const ACTIVITY_TYPES = ["listen_choose", "mcq", "error_correction", "fill_gaps", "listen_fill_gaps", "sentence_builder", "match_pairs", "listen_match", "true_false_ng", "complete_words", "repeat_after", "writing_task", "dictation", "role_play", "speaking_challenge"] as const;
 export type ActivityType = (typeof ACTIVITY_TYPES)[number];
 
 /** `challenge`: closes a unit (its last step, kind challenge); `practice`: an activity step practising a lesson. */
@@ -28,6 +28,12 @@ export const ACTIVITY_INFO: Record<ActivityType, { label: string; description: s
   "mcq": {
     label: "Multiple choice",
     description: "A question and 2 to 5 answers: the learner picks the right one. One question per screen, answers shuffled; the explanation is shown after checking.",
+    role: "practice",
+    skill: "language",
+  },
+  "error_correction": {
+    label: "Error correction",
+    description: "One sentence per screen with one mistake (typical of French speakers): the learner taps the wrong word(s) and types the correction. The explanation is shown after checking.",
     role: "practice",
     skill: "language",
   },
@@ -373,7 +379,43 @@ export function parseMcqList(text: string, newId: () => string): McqQuestion[] {
   return out.filter((q) => q.options.length >= 2);
 }
 
-export type ActivityContent = { "mcq": McqContent; "listen_choose": ListeningContent; "fill_gaps": GapsContent; "listen_fill_gaps": ListenGapsContent; "sentence_builder": SentenceContent; "match_pairs": MatchContent; "listen_match": MatchContent; "true_false_ng": TfngContent; "complete_words": CompleteWordsContent; "repeat_after": RepeatContent; "writing_task": WritingTaskContent; "dictation": DictationContent; "role_play": RolePlayContent; "speaking_challenge": SpeakingChallengeContent };
+/**
+ * Error correction (owner request 2026-12-16): sentences each holding one mistake, written
+ * `I [am agree => agree] with you.` (the wrong words, « => », the correction; other accepted
+ * corrections after « | »; nothing before « => » = a missing word). The learner selects the wrong
+ * words and types their replacement (empty = delete them); the rebuilt sentence must be one of the
+ * right ones (case, punctuation and contractions ignored — see grade.ts).
+ */
+export type ErrorItem = { id: string; text: string; explanation: string };
+export type ErrorContent = { items: ErrorItem[] };
+/** What the learner did: the words selected (`from`…`to`, word indexes of the sentence shown) and what they typed instead. */
+export type ErrorAnswer = { from: number; to: number; text: string };
+
+/** A sentence as written by staff → what the learner sees (as words), the mistake, the right sentence(s). null = not one well-formed `[wrong => right]` marker. */
+export function parseErrorItem(text: string): { shown: string; words: string[]; wrong: string; rights: string[]; corrects: string[]; wrongFrom: number; wrongTo: number } | null {
+  const marks = text.match(/\[[^\[\]]*\]/g) ?? [];
+  if (marks.length !== 1) return null;
+  const m = text.match(/^([^\[]*)\[([^\]=]*)=>([^\]]*)\]([^\]]*)$/);
+  if (!m) return null;
+  const [, before, wrongRaw, rightRaw, after] = m;
+  const wrong = wrongRaw.trim();
+  const rights = rightRaw.split("|").map((r) => r.trim());
+  if (!rights.length || rights.some((r) => r === wrong)) return null;
+  const join = (mid: string) => `${before}${mid ? ` ${mid} ` : " "}${after}`.replace(/\s+/g, " ").replace(/\s+([.,!?;:])/g, "$1").trim();
+  const shown = join(wrong);
+  const beforeWords = before.split(/\s+/).filter(Boolean).length;
+  const wrongWords = wrong.split(/\s+/).filter(Boolean).length;
+  return { shown, words: shown.split(" ").filter(Boolean), wrong, rights, corrects: rights.map(join), wrongFrom: beforeWords, wrongTo: beforeWords + Math.max(0, wrongWords - 1) };
+}
+
+/** The sentence once the learner's replacement is applied. */
+export function applyErrorAnswer(words: readonly string[], a: ErrorAnswer): string {
+  const from = Math.max(0, Math.min(a.from, a.to));
+  const to = Math.min(words.length - 1, Math.max(a.from, a.to));
+  return [...words.slice(0, from), a.text.trim(), ...words.slice(to + 1)].filter(Boolean).join(" ");
+}
+
+export type ActivityContent = { "error_correction": ErrorContent; "mcq": McqContent; "listen_choose": ListeningContent; "fill_gaps": GapsContent; "listen_fill_gaps": ListenGapsContent; "sentence_builder": SentenceContent; "match_pairs": MatchContent; "listen_match": MatchContent; "true_false_ng": TfngContent; "complete_words": CompleteWordsContent; "repeat_after": RepeatContent; "writing_task": WritingTaskContent; "dictation": DictationContent; "role_play": RolePlayContent; "speaking_challenge": SpeakingChallengeContent };
 
 /**
  * AI role-play (spec §5 AIC-01–04): the AI plays `aiRole` (in English, never shown as is to the

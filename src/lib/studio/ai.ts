@@ -97,6 +97,7 @@ export class FakeStudioAi implements StudioAi {
     const range = Array.from({ length: n }, (_, i) => i);
     const drafts: Record<StudioType, Record<string, unknown>> = {
       fill_gaps: { lines: range.map((i) => `Item ${i + 1}: we [meet] at the office.`), explanations: range.map(() => "Présent simple."), distractors: ["met"] },
+      error_correction: { items: range.map((i) => ({ sentence: `I am agree with point ${i + 1}.`, error: "am agree", corrections: ["agree"], explanation: "« agree » est un verbe." })) },
       mcq: { questions: range.map((i) => ({ text: `She has worked here ___ ${2010 + i}.`, options: ["since", "for", "during"], explanation: "« since » + un point de départ." })) },
       listen_choose: {
         situationFr: "Un appel.",

@@ -1,7 +1,7 @@
 import { normalizeRich, plainText } from "@/lib/rich-text";
 import { Types } from "mongoose";
 import { videoSource } from "@/lib/learn/media";
-import { MAX_PLAYS, MAX_SECONDS, MCQ_MAX_OPTIONS, type McqContent, PREP_SECONDS, PROMPT_TYPES, SENTENCE_AUDIO_WHEN, MATCH_PER_SCREEN, TFNG_ANSWERS, docSentences, type CompleteWordsContent, type RepeatContent, type WritingTaskContent, WRITING_MIN_WORDS, WRITING_MAX_WORDS, type DictationContent, DICTATION_PLAYS, type RolePlayContent, type RolePlayImage, MAX_ROLEPLAY_IMAGES, ROLEPLAY_MINUTES, ROLEPLAY_DIFFICULTIES, type TfngAnswer, type TfngContent, type TfngStatement, sentenceTiles, type MatchContent, type MatchPair, type PromptType, type SentenceContent, type SentenceItem, type ActivityContent, type ActivityType, type SpeakingChallengeContent, type ListeningContent, type ListeningQuestion, type GapsContent, type ListenGapsContent, GAP_HINTS, parseGaps } from "./types";
+import { MAX_PLAYS, MAX_SECONDS, MCQ_MAX_OPTIONS, type McqContent, type ErrorContent, parseErrorItem, PREP_SECONDS, PROMPT_TYPES, SENTENCE_AUDIO_WHEN, MATCH_PER_SCREEN, TFNG_ANSWERS, docSentences, type CompleteWordsContent, type RepeatContent, type WritingTaskContent, WRITING_MIN_WORDS, WRITING_MAX_WORDS, type DictationContent, DICTATION_PLAYS, type RolePlayContent, type RolePlayImage, MAX_ROLEPLAY_IMAGES, ROLEPLAY_MINUTES, ROLEPLAY_DIFFICULTIES, type TfngAnswer, type TfngContent, type TfngStatement, sentenceTiles, type MatchContent, type MatchPair, type PromptType, type SentenceContent, type SentenceItem, type ActivityContent, type ActivityType, type SpeakingChallengeContent, type ListeningContent, type ListeningQuestion, type GapsContent, type ListenGapsContent, GAP_HINTS, parseGaps } from "./types";
 
 /** Role-play pictures: from the editor (a JSON string) or an import (an array); invalid ones dropped. */
 function rolePlayImages(v: unknown): RolePlayImage[] {
@@ -73,6 +73,18 @@ function cleanListening(r: Record<string, unknown>): ListeningContent {
     maxPlays: pick(MAX_PLAYS, j.maxPlays, 0),
     questions,
   };
+}
+
+function cleanErrors(r: Record<string, unknown>): ErrorContent {
+  const j = typeof r.json === "string" ? parseJson(r.json) : r;
+  const seen = new Set<string>();
+  const items = (Array.isArray(j.items) ? j.items : []).slice(0, 30).map((it: Record<string, unknown>, i: number) => {
+    let id = safeId(it?.id, `e${i + 1}`);
+    if (seen.has(id)) id = `e${i + 1}${rid()}`;
+    seen.add(id);
+    return { id, text: str(it?.text, 500).replace(/\s+/g, " "), explanation: str(it?.explanation, 1000) };
+  });
+  return { items };
 }
 
 function cleanMcq(r: Record<string, unknown>): McqContent {
@@ -254,6 +266,8 @@ export function cleanContent<T extends ActivityType>(type: T, raw: unknown): Act
       return cleanListening(r) as ActivityContent[T];
     case "mcq":
       return cleanMcq(r) as ActivityContent[T];
+    case "error_correction":
+      return cleanErrors(r) as ActivityContent[T];
     case "fill_gaps":
       return cleanGaps(r) as ActivityContent[T];
     case "listen_fill_gaps":
@@ -386,6 +400,15 @@ export function contentProblem(type: ActivityType, content: unknown): string | n
         if (!q.text) return `Question ${i + 1}: write the question.`;
         if (q.options.length < 2) return `Question ${i + 1}: give at least 2 answers.`;
         if (!q.correctOptionId) return `Question ${i + 1}: tick the correct answer.`;
+      }
+      return null;
+    }
+    case "error_correction": {
+      const items = (content as Partial<ErrorContent>).items ?? [];
+      if (!items.length) return "Add at least one sentence.";
+      for (const [i, it] of items.entries()) {
+        if (!it.text) return `Sentence ${i + 1}: write it.`;
+        if (!parseErrorItem(it.text)) return `Sentence ${i + 1}: mark its mistake once, as [wrong words => correction], e.g. « I [am agree => agree] with you. »`;
       }
       return null;
     }

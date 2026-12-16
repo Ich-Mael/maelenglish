@@ -1,5 +1,5 @@
 import * as z from "zod/v4";
-import { docSentences, parseGaps, type ActivityContent, type DictationItem, type GapsContent, type ListeningContent, type MatchContent, type MatchPair, type McqContent, type TfngContent, TFNG_LABEL } from "@/lib/lab/types";
+import { docSentences, parseGaps, type ActivityContent, type DictationItem, type GapsContent, type ListeningContent, type MatchContent, type MatchPair, type McqContent, type ErrorContent, parseErrorItem, type TfngContent, TFNG_LABEL } from "@/lib/lab/types";
 import { plainText } from "@/lib/rich-text";
 import { VARIETIES } from "./charter";
 import { ACCENTS, type ScriptLine, type StudioSpeaker, type StudioType } from "./types";
@@ -28,6 +28,17 @@ export const OUTPUT: Record<StudioType, z.ZodObject> = {
     lines: z.array(z.string()).describe("The text, one sentence or short paragraph per entry, each answer in [square brackets], alternatives separated by |"),
     explanations: z.array(fr).describe("One short French explanation per blank, in reading order"),
     distractors: z.array(z.string()).describe("2 to 6 wrong words for the word bank (plausible, same category)"),
+  }),
+  error_correction: z.object({
+    ...Common,
+    items: z.array(
+      z.object({
+        sentence: z.string().describe("The English sentence WITH its one mistake"),
+        error: z.string().describe("The exact wrong words as written in the sentence"),
+        corrections: z.array(z.string()).describe("What replaces the wrong words, most natural first"),
+        explanation: fr,
+      }),
+    ),
   }),
   mcq: z.object({
     ...Common,
@@ -114,6 +125,8 @@ export function toLab(type: StudioType, d: Draft): { content: Record<string, unk
       const lines = arr<string>(d.lines).map((l) => l.replace(/[@\r\n]/g, " ").trim()).filter(Boolean);
       return { content: { text: lines.join("\n"), explanations: arr<string>(d.explanations), distractors: arr<string>(d.distractors), wordBank: arr(d.distractors).length > 0, hint: "letters", typos: true } satisfies Partial<GapsContent>, ...none };
     }
+    case "error_correction":
+      return { content: { items: arr<{ sentence: string; error: string; corrections: string[]; explanation: string }>(d.items).flatMap((it, i) => errorItem(it, i)) } satisfies ErrorContent, ...none };
     case "mcq":
       return { content: { questions: arr<{ text: string; options: string[]; explanation: string }>(d.questions).map((q, i) => ({ id: `m${i + 1}`, text: q.text, ...shuffled(q.options), explanation: q.explanation })) } satisfies McqContent, ...none };
     case "listen_choose": {
@@ -171,6 +184,18 @@ export function toLab(type: StudioType, d: Draft): { content: Record<string, unk
   }
 }
 
+/** The AI's sentence + wrong words + corrections → the Lab's `before [wrong => right | right2] after`; dropped when the wrong words aren't in the sentence. */
+function errorItem(it: { sentence: string; error: string; corrections: string[]; explanation: string }, i: number): ErrorContent["items"] {
+  const clean = (x: string) => String(x ?? "").replace(/[[\]|]|=>/g, " ").replace(/\s+/g, " ").trim();
+  const sentence = clean(it.sentence);
+  const wrong = clean(it.error);
+  const rights = [...new Set(arr<string>(it.corrections).map(clean))].filter((r) => r !== wrong);
+  const at = wrong ? sentence.indexOf(wrong) : -1;
+  if (at < 0 || !rights.length) return [];
+  const text = `${sentence.slice(0, at)}[${wrong} => ${rights.join(" | ")}]${sentence.slice(at + wrong.length)}`;
+  return parseErrorItem(text) ? [{ id: `e${i + 1}`, text, explanation: String(it.explanation ?? "") }] : [];
+}
+
 /** The AI writes the right answer first: shuffled so it isn't always A (`correctOptionId` follows it). */
 function shuffled(options: string[]) {
   const texts = options.slice(0, 5);
@@ -195,6 +220,12 @@ export function readable(type: StudioType, content: unknown, title: string, scri
       if (g.distractors?.length) out.push(`Word bank distractors: ${g.distractors.join(", ")}`);
       break;
     }
+    case "error_correction":
+      (c as unknown as ErrorContent).items.forEach((it, i) => {
+        const p = parseErrorItem(it.text);
+        if (p) out.push(`Sentence ${i + 1}: ${p.shown}\nMistake: « ${p.wrong || "(missing word)"} » → « ${p.rights.join(" » or « ")} » · right sentence: ${p.corrects[0]}`);
+      });
+      break;
     case "mcq":
       (c as unknown as McqContent).questions.forEach((q, i) => out.push(`Question ${i + 1}: ${q.text}\n${q.options.map((o) => `${o.id === q.correctOptionId ? "*" : "-"} ${o.text}`).join("\n")}`));
       break;
@@ -246,6 +277,13 @@ export function blindView(type: StudioType, content: unknown, script: ScriptLine
       const text = g.text.replace(/\[[^\[\]]*\]/g, () => `(${++n}) ______`);
       const bank = g.wordBank ? `\nWord bank: ${[...gaps.map((x) => x.answers[0]), ...(g.distractors ?? [])].sort().join(", ")}` : "";
       return { view: `Fill each numbered blank. Item n = blank (n).\n\n${text}${bank}`, key: gaps.map((x, i) => ({ item: `Blank ${i + 1}`, answers: x.answers })) };
+    }
+    case "error_correction": {
+      const items = (c as unknown as ErrorContent).items.flatMap((it) => parseErrorItem(it.text) ?? []);
+      return {
+        view: `Each sentence has exactly one mistake. Answer with the whole corrected sentence. Item n = sentence n.\n\n${items.map((p, i) => `${i + 1}. ${p.shown}`).join("\n")}`,
+        key: items.map((p, i) => ({ item: `Sentence ${i + 1}`, answers: p.corrects })),
+      };
     }
     case "mcq": {
       const qs = (c as unknown as McqContent).questions;
@@ -370,6 +408,19 @@ export function labToDraft(type: StudioType, a: Activityish): Draft {
         }),
       };
     }
+    case "error_correction":
+      return {
+        ...common,
+        items: (c as unknown as ErrorContent).items.flatMap((it) => {
+          const p = parseErrorItem(it.text);
+          if (!p) return [];
+          if (p.wrong) return [{ sentence: p.shown, error: p.wrong, corrections: p.rights, explanation: it.explanation ?? "" }];
+          // A missing word: the AI's format needs wrong words, so take the word after the gap (or before it, at the end).
+          const k = p.wrongFrom < p.words.length ? p.wrongFrom : p.wrongFrom - 1;
+          const w = p.words[k] ?? "";
+          return [{ sentence: p.shown, error: w, corrections: p.rights.map((r) => (k === p.wrongFrom ? `${r} ${w}` : `${w} ${r}`)), explanation: it.explanation ?? "" }];
+        }),
+      };
     case "mcq":
       return {
         ...common,
@@ -417,6 +468,8 @@ export function draftItems(type: StudioType, d: Draft): { label: string; preview
   switch (type) {
     case "fill_gaps":
       return [...arr<string>(d.lines).join("\n").matchAll(/\[([^\]]*)\]/g)].map((m, i) => ({ label: `Blank ${i + 1}`, preview: `[${m[1].split("|")[0]}]` }));
+    case "error_correction":
+      return arr<{ sentence: string }>(d.items).map((it, i) => ({ label: `Sentence ${i + 1}`, preview: cut(it.sentence) }));
     case "mcq":
     case "listen_choose":
       return arr<{ text: string }>(d.questions).map((q, i) => ({ label: `Question ${i + 1}`, preview: cut(q.text) }));

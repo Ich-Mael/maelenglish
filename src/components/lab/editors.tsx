@@ -1,6 +1,6 @@
 import { Input, Select, TextArea } from "@/components/admin/ui";
 import { RichTextEditor } from "@/components/admin/rich-text-editor";
-import { MAX_SECONDS, PREP_SECONDS, type ActivityType, type SpeakingChallengeContent, type ListeningContent, type GapsContent, type McqContent, type ListenGapsContent, type MatchContent, type SentenceContent, type TfngContent, type CompleteWordsContent, type RepeatContent, type WritingTaskContent, type DictationContent, type RolePlayContent, WRITING_MIN_WORDS, WRITING_MAX_WORDS, ROLEPLAY_DIFFICULTIES, ROLEPLAY_MINUTES, DIFFICULTY_LABEL } from "@/lib/lab/types";
+import { MAX_SECONDS, PREP_SECONDS, type ActivityType, type SpeakingChallengeContent, type ListeningContent, type GapsContent, type McqContent, type ErrorContent, type ListenGapsContent, type MatchContent, type SentenceContent, type TfngContent, type CompleteWordsContent, type RepeatContent, type WritingTaskContent, type DictationContent, type RolePlayContent, WRITING_MIN_WORDS, WRITING_MAX_WORDS, ROLEPLAY_DIFFICULTIES, ROLEPLAY_MINUTES, DIFFICULTY_LABEL } from "@/lib/lab/types";
 import { conversationEngine } from "@/lib/ai";
 import { VoicePicker } from "./voice-picker";
 import { contentMediaUrl } from "@/lib/media";
@@ -11,6 +11,7 @@ import { SentenceEditor } from "./sentence-editor";
 import { MatchEditor } from "./match-editor";
 import { TfngEditor } from "./tfng-editor";
 import { McqEditor } from "./mcq-editor";
+import { ErrorEditor } from "./error-editor";
 import { CompleteWordsEditor } from "./complete-words-editor";
 import { RepeatEditor } from "./repeat-editor";
 import type { TtsVoices } from "./tts-voice";
@@ -58,6 +59,8 @@ export async function ActivityFields({ type, content }: { type: ActivityType; co
     }
     case "mcq":
       return <McqEditor initial={content as Partial<McqContent>} />;
+    case "error_correction":
+      return <ErrorEditor initial={content as Partial<ErrorContent>} />;
     case "fill_gaps":
       return <GapsEditor initial={content as Partial<GapsContent>} />;
     case "true_false_ng": {
