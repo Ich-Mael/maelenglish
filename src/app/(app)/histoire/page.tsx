@@ -149,7 +149,7 @@ async function Catalogue() {
                 Buy a season
               </Link>
             </WhenUsable>
-            <a href={waLink("Bonjour, je voudrais accéder au mode histoire MaelEnglish.")} target="_blank" rel="noopener" className="inline-flex items-center gap-1.5 text-sm font-semibold text-primary hover:underline">
+            <a href={waLink("Bonjour,\n\nJe voudrais accéder au mode histoire MaelEnglish.")} target="_blank" rel="noopener" className="inline-flex items-center gap-1.5 text-sm font-semibold text-primary hover:underline">
               <MessageCircle className="size-4" /> Ask us on WhatsApp
             </a>
           </div>

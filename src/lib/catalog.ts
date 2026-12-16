@@ -346,10 +346,10 @@ export function programPhoto(program: Pick<Program, "photo">) {
 /** WhatsApp link with a message naming the programme (enrol, or « prévenez-moi » when it's not open yet). */
 export function whatsappLink(program?: Program | null): string {
   const msg = !program
-    ? "Bonjour, je souhaite des informations sur les programmes MaelEnglish."
+    ? "Bonjour,\n\nJe souhaite des informations sur les programmes MaelEnglish."
     : program.status === "soon"
-      ? `Bonjour, je souhaite être prévenu(e) de l'ouverture de ${program.name}.`
-      : `Bonjour, je souhaite m'inscrire à ${program.name}.`;
+      ? `Bonjour,\n\nJe souhaite être prévenu(e) de l'ouverture de ${program.name}.`
+      : `Bonjour,\n\nJe souhaite m'inscrire à ${program.name}.`;
   return `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(msg)}`;
 }
 

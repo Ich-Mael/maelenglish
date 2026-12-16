@@ -17,8 +17,8 @@ export function waLink(message: string): string {
   return `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`;
 }
 
-export const COACHING_WA = waLink("Bonjour, je souhaite un coaching MaelEnglish. Mon métier et mon objectif : ");
-export const CHALLENGE_WA = waLink("Bonjour, je souhaite rejoindre un MaelEnglish Challenge.");
+export const COACHING_WA = waLink("Bonjour,\n\nJe souhaite un coaching MaelEnglish.\n\nMon métier et mon objectif : ");
+export const CHALLENGE_WA = waLink("Bonjour,\n\nJe souhaite rejoindre un MaelEnglish Challenge.");
 
 /** « MaelEnglish for Business » → ["MaelEnglish", "for Business"]. */
 export function splitBrand(name: string): [string, string] {

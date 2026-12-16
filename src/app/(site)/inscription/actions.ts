@@ -50,7 +50,10 @@ export async function submitSignup(_: SignupState, form: FormData): Promise<Sign
       console.error("signup notification", e); // the request is saved anyway
     }
     const summary = [
-      `Bonjour, je viens d'envoyer une demande ${r.kind === "notify" ? "d'information" : "d'inscription"} sur le site MaelEnglish.`,
+      "Bonjour,",
+      "",
+      `Je viens d'envoyer une demande ${r.kind === "notify" ? "d'information" : "d'inscription"} sur le site MaelEnglish.`,
+      "",
       `Nom : ${r.firstName} ${r.lastName}`,
       ...(countryName(r.country) ? [`Pays : ${countryName(r.country)}`] : []),
       `Programme : ${offer}`,

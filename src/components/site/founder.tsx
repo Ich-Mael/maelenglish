@@ -6,7 +6,7 @@ import { Pill } from "./ui";
 import { WhatsAppIcon } from "./icons";
 import { cn } from "cn";
 
-const talkLink = waLink(`Bonjour ${FOUNDER.nickname}, je souhaite des conseils pour choisir mon programme MaelEnglish.`);
+const talkLink = waLink(`Bonjour ${FOUNDER.nickname},\n\nJe souhaite des conseils pour choisir mon programme MaelEnglish.`);
 
 /** Titles of the three story paragraphs (the paragraphs themselves are the founder's own words). */
 const CHAPTERS = [

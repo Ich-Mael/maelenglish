@@ -53,7 +53,7 @@ async function Requests({ searchParams }: { searchParams: Promise<Record<string,
           {items.map((r) => {
             const st = STATUS[r.status as keyof typeof STATUS];
             const offer = offerName(r.program ?? "");
-            const hello = waLink(`Bonjour ${r.firstName}, ici l'équipe MaelEnglish. Merci pour votre demande (${offer}). `).replace(/^https:\/\/wa\.me\/\d+/, `https://wa.me/${r.phoneE164}`);
+            const hello = waLink(`Bonjour ${r.firstName},\n\nIci l'équipe MaelEnglish. Merci pour votre demande (${offer}).\n\n`).replace(/^https:\/\/wa\.me\/\d+/, `https://wa.me/${r.phoneE164}`);
             const create = `/admin/utilisateurs/nouveau?${new URLSearchParams({ prenom: r.firstName, nom: r.lastName, tel: `+${r.phoneE164}`, email: r.email ?? "" })}`;
             return (
               <li key={String(r._id)} className="rounded-2xl border border-border bg-card p-4">

@@ -23,7 +23,7 @@ import { cn } from "cn";
  */
 
 const SCALE = ["Pré-A1", "A1", "A2", "B1", "B2", "C1"];
-const WHATSAPP = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent("Bonjour Coach Ish, je viens de passer le test de niveau MaelEnglish et j'aimerais en parler.")}`;
+const WHATSAPP = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent("Bonjour Coach Ish,\n\nJe viens de passer le test de niveau MaelEnglish et j'aimerais en parler.")}`;
 const Badge = ({ n }: { n: number }) => <span className="flex size-11 shrink-0 items-center justify-center rounded-full border-2 border-coral bg-white font-heading text-lg font-extrabold text-coral shadow-[0_4px_0_0_var(--color-coral)]">{n}</span>;
 
 function Bar({ label, level, num }: { label: string; level: string; num: number }) {
@@ -74,13 +74,13 @@ export function PlacementReport({ report: r, emailedTo, token, diagnosticOn, onR
   const sp = r.speaking;
   const share = async () => {
     const url = `${window.location.origin}/test-de-niveau`;
-    const text = `J'ai obtenu le niveau ${r.level} (${r.levelLabel}) au test d'anglais professionnel MaelEnglish. Et vous ? Faites le test gratuit :`;
+    const text = `J'ai obtenu le niveau ${r.level} (${r.levelLabel}) au test d'anglais professionnel MaelEnglish.\n\nEt vous ? Faites le test gratuit :`;
     try {
       if (navigator.share) return await navigator.share({ title: "Test de niveau MaelEnglish", text, url });
     } catch {
       return;
     }
-    window.open(`https://wa.me/?text=${encodeURIComponent(`${text} ${url}`)}`, "_blank", "noopener");
+    window.open(`https://wa.me/?text=${encodeURIComponent(`${text}\n${url}`)}`, "_blank", "noopener");
   };
 
   return (

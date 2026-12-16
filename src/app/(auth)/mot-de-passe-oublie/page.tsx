@@ -5,7 +5,7 @@ import { WHATSAPP_NUMBER } from "@/lib/catalog";
 export const metadata: Metadata = { title: "Mot de passe oublié", robots: { index: false } };
 
 const whatsappHref = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(
-  "Bonjour, j'ai oublié mon mot de passe MaelEnglish. Mon identifiant est : ",
+  "Bonjour,\n\nJ'ai oublié mon mot de passe MaelEnglish.\n\nMon identifiant est : ",
 )}`;
 
 export default function ForgotPasswordPage() {

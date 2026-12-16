@@ -256,7 +256,7 @@ async function Attempts({ searchParams }: { searchParams: Promise<SP> }) {
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   {phone && (
-                    <a href={`https://wa.me/${phone.replace(/\D/g, "")}?text=${encodeURIComponent(`Bonjour ${l.firstName}, c'est l'équipe MaelEnglish. Merci d'avoir passé notre test de niveau (résultat : ${d.overallLevel}). Avez-vous des questions sur le programme recommandé ?`)}`} target="_blank" rel="noopener" className="inline-flex h-9 items-center rounded-xl border-2 border-border px-3 text-sm font-semibold text-brand-deep hover:border-primary/40">
+                    <a href={`https://wa.me/${phone.replace(/\D/g, "")}?text=${encodeURIComponent(`Bonjour ${l.firstName},\n\nC'est l'équipe MaelEnglish. Merci d'avoir passé notre test de niveau.\n\nVotre résultat : *${d.overallLevel}*\n\nAvez-vous des questions sur le programme recommandé ?`)}`} target="_blank" rel="noopener" className="inline-flex h-9 items-center rounded-xl border-2 border-border px-3 text-sm font-semibold text-brand-deep hover:border-primary/40">
                       WhatsApp
                     </a>
                   )}

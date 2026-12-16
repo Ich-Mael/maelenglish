@@ -16,7 +16,7 @@ import { cn } from "cn";
  */
 
 const PROGRAM_URL = process.env.NEXT_PUBLIC_PROGRAM_URL || "/#programmes";
-const WHATSAPP = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent("Bonjour Coach Ish, je viens de faire mon diagnostic MaelEnglish et j'aimerais en parler.")}`;
+const WHATSAPP = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent("Bonjour Coach Ish,\n\nJe viens de faire mon diagnostic MaelEnglish et j'aimerais en parler.")}`;
 
 const Badge = ({ n }: { n: number }) => <span className="flex size-11 shrink-0 items-center justify-center rounded-full border-2 border-coral bg-white font-heading text-lg font-extrabold text-coral shadow-[0_4px_0_0_var(--color-coral)]">{n}</span>;
 

@@ -70,7 +70,7 @@ export async function sendRequestedCodeAction(attemptId: string): Promise<{ ok: 
       console.error("[placement admin] code email", e);
       return { simulated: true };
     });
-    const text = `Bonjour ${r.lead.firstName}, c'est l'équipe MaelEnglish. Voici votre code d'accès au test de niveau Premium : ${code}\nOuvrez votre test ici, puis saisissez le code : ${r.url}`;
+    const text = `Bonjour ${r.lead.firstName},\n\nC'est l'équipe MaelEnglish. Voici votre code d'accès au test de niveau Premium :\n\n*${code}*\n\nOuvrez votre test avec ce lien, puis saisissez le code :\n${r.url}\n\nÀ bientôt !`;
     const phone = r.lead.phone.replace(/\D/g, "");
     refresh();
     return { ok: true, code, emailed: !simulated, whatsapp: phone ? `https://wa.me/${phone}?text=${encodeURIComponent(text)}` : "" };

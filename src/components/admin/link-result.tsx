@@ -9,8 +9,8 @@ export function LinkResult({ data, userHref }: { data?: Record<string, string>; 
   if (!data?.url) return null;
   // WhatsApp message to the learner: stays in French.
   const text = data.kind === "reset"
-    ? `Bonjour ${data.name}, voici le lien pour choisir un nouveau mot de passe MaelEnglish (valable 1 heure) : ${data.url}`
-    : `Bonjour ${data.name}, votre compte MaelEnglish est prêt${data.username ? ` (identifiant : ${data.username})` : ""}. Choisissez votre mot de passe ici (valable 7 jours) : ${data.url}`;
+    ? `Bonjour ${data.name},\n\nVoici le lien pour choisir un nouveau mot de passe MaelEnglish (valable 1 heure) :\n${data.url}`
+    : `Bonjour ${data.name},\n\nVotre compte MaelEnglish est prêt.${data.username ? `\nIdentifiant : *${data.username}*` : ""}\n\nChoisissez votre mot de passe ici (valable 7 jours) :\n${data.url}`;
   return (
     <div className="grid gap-3 rounded-2xl border border-success/30 bg-success/5 p-4">
       <CopyField label="Link to pass on" value={data.url} />

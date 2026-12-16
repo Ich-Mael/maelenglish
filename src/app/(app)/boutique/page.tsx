@@ -63,7 +63,7 @@ async function Shop() {
         {!available && (
           <p className="rounded-2xl border-2 border-coral/40 bg-white p-3 text-sm font-semibold text-brand-deep">
             Online payment isn&apos;t open yet.{" "}
-            <a href={waLink("Bonjour, je voudrais acheter un accès MaelEnglish.")} className="text-primary underline">
+            <a href={waLink("Bonjour,\n\nJe voudrais acheter un accès MaelEnglish.")} className="text-primary underline">
               Contact us on WhatsApp
             </a>{" "}
             to pay.

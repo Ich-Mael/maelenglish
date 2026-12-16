@@ -22,7 +22,7 @@ const STATUS = [
 ];
 
 export function messages(l: LeadContact) {
-  const text = `Bonjour ${l.firstName}, c'est Coach Ish de MaelEnglish. Merci d'avoir fait votre diagnostic ! Votre profil : « ${l.profile} ». Avez-vous quelques minutes cette semaine pour en parler et voir comment avancer ensemble ?`;
+  const text = `Bonjour ${l.firstName},\n\nC'est Coach Ish de MaelEnglish. Merci d'avoir fait votre diagnostic !\n\nVotre profil : *${l.profile}*\n\nAvez-vous quelques minutes cette semaine pour en parler et voir comment avancer ensemble ?`;
   const subject = "Votre diagnostic MaelEnglish";
   const body = `Bonjour ${l.firstName},\n\nMerci d'avoir fait votre diagnostic MaelEnglish. Votre profil d'apprenant : « ${l.profile} ».\n\nJe vous propose un court échange pour en parler et voir ensemble comment progresser en anglais professionnel.\n\nÀ bientôt,\nCoach Ish — MaelEnglish`;
   return {
