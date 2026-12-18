@@ -372,15 +372,24 @@ export function publicBank(seed: number, audio: AudioInfo, form: Form = formOf("
   };
 }
 
-/** The audio files the test needs (key → what to generate or upload). */
-export function audioKeys(): { key: string; label: string; human: boolean }[] {
+/**
+ * The audio files the test needs (key → what to generate or upload). `group` = « shared » (every version)
+ * or the version it belongs to; `part` sorts them on the settings page; `title` = the label without the version.
+ */
+export type AudioPart = "check" | "pron" | "recorded" | "clip" | "repeat";
+export type AudioKey = { key: string; label: string; title: string; human: boolean; group: "shared" | FormId; part: AudioPart };
+export function audioKeys(): AudioKey[] {
   const tag = { general: "", intermediate: "Intermediate · ", upper: "Upper-intermediate · " } as const;
   const f = Object.values(FORMS());
   return [
-    { key: SOUND_CHECK.key, label: "Sound check", human: false },
-    ...f.flatMap((form) => form.clips.map((c) => ({ key: clipAudioKey(c), label: `${tag[form.id]}${c.id} · ${c.cefr} · ${c.title}`, human: false }))),
-    ...PRON.flatMap((p) => (p.kind === "ab" ? [{ key: `${p.id}-A`, label: `${p.id} · recording A`, human: true }, { key: `${p.id}-B`, label: `${p.id} · recording B`, human: true }] : [{ key: p.id, label: `${p.id} · « ${p.script} »`, human: false }])),
-    ...f.flatMap((form) => form.repeat.map((r) => ({ key: repeatKey(r.id), label: `${tag[form.id]}Listen and repeat · « ${r.text} »`, human: false }))),
+    { key: SOUND_CHECK.key, label: "Sound check", title: "Sound check", human: false, group: "shared", part: "check" },
+    ...f.flatMap((form) => form.clips.map((c): AudioKey => ({ key: clipAudioKey(c), label: `${tag[form.id]}${c.id} · ${c.cefr} · ${c.title}`, title: `${c.id} · ${c.cefr} · ${c.title}`, human: false, group: form.id, part: "clip" as const }))),
+    ...PRON.flatMap((p): AudioKey[] =>
+      p.kind === "ab"
+        ? (["A", "B"] as const).map((x) => ({ key: `${p.id}-${x}`, label: `${p.id} · recording ${x}`, title: `${p.id} · recording ${x}`, human: true, group: "shared" as const, part: "recorded" as const }))
+        : [{ key: p.id, label: `${p.id} · « ${p.script} »`, title: `${p.id} · « ${p.script} »`, human: false, group: "shared" as const, part: "pron" as const }],
+    ),
+    ...f.flatMap((form) => form.repeat.map((r): AudioKey => ({ key: repeatKey(r.id), label: `${tag[form.id]}Listen and repeat · « ${r.text} »`, title: `« ${r.text} »`, human: false, group: form.id, part: "repeat" as const }))),
   ];
 }
 

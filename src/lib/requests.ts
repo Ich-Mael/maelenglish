@@ -34,7 +34,7 @@ export class RequestError extends Error {
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-export async function createRequest(input: RequestInput): Promise<EnrollmentRequestDoc> {
+export async function createRequest(input: RequestInput, org?: NonNullable<EnrollmentRequestDoc["organization"]>): Promise<EnrollmentRequestDoc> {
   const firstName = input.firstName?.trim() ?? "";
   const lastName = input.lastName?.trim() ?? "";
   if (!firstName) throw new RequestError("Indiquez votre prénom.", "firstName");
@@ -57,12 +57,31 @@ export async function createRequest(input: RequestInput): Promise<EnrollmentRequ
     email,
     country,
     program,
-    kind: input.kind === "notify" ? "notify" : "enroll",
+    kind: org ? "organisation" : input.kind === "notify" ? "notify" : "enroll",
+    organization: org,
     level: ((REQUEST_LEVELS as readonly string[]).includes(input.level ?? "") ? input.level : "unknown") as EnrollmentRequestDoc["level"],
     profession: input.profession?.trim().slice(0, 120) ?? "",
     message: input.message?.trim().slice(0, 2000) ?? "",
   });
   return doc.toObject() as EnrollmentRequestDoc;
+}
+
+/** Team sizes offered on /organisations. */
+export const TEAM_SIZES = ["1 à 5", "6 à 15", "16 à 50", "Plus de 50"] as const;
+
+export type OrgRequestInput = RequestInput & { organization?: string; sector?: string; teamSize?: string; deadline?: string; role?: string };
+
+/**
+ * « Demander une proposition » (/organisations): the contact person and their organisation. Stored with
+ * the sign-up requests (`kind: "organisation"`), so staff follow them up in the same list.
+ */
+export async function createOrgRequest(input: OrgRequestInput): Promise<EnrollmentRequestDoc> {
+  const name = input.organization?.trim().slice(0, 120) ?? "";
+  if (!name) throw new RequestError("Indiquez le nom de votre organisation.", "organization");
+  const teamSize = (TEAM_SIZES as readonly string[]).includes(input.teamSize ?? "") ? input.teamSize! : "";
+  if (!teamSize) throw new RequestError("Indiquez le nombre de personnes à former.", "teamSize");
+  const clean = (v?: string) => v?.trim().slice(0, 120) ?? "";
+  return createRequest({ ...input, program: "", level: "unknown" }, { name, teamSize, sector: clean(input.sector), deadline: clean(input.deadline), role: clean(input.role) });
 }
 
 export async function listRequests(status?: string) {

@@ -170,18 +170,32 @@ export function enrollmentEmail(p: EnrollmentEmail): Omit<Mail, "to"> {
 }
 
 /** Staff notification: a new sign-up request arrived from /inscription. */
-export function sendNewRequestEmail(to: string[], r: { name: string; phone: string; email: string; country?: string; offer: string; kind: string; message: string }) {
+export function sendNewRequestEmail(
+  to: string[],
+  r: { name: string; phone: string; email: string; country?: string; offer: string; kind: string; message: string; org?: { name: string; sector: string; teamSize: string; deadline: string; role: string } },
+) {
   const url = appUrl("/admin/demandes");
-  const lines = [`Nom : ${r.name}`, r.country && `Pays : ${r.country}`, `WhatsApp : ${r.phone}`, r.email && `Email : ${r.email}`, `Programme : ${r.offer}`, r.message && `Message : ${r.message}`].filter(Boolean) as string[];
+  const org = r.org;
+  const lines = (
+    org
+      ? [`Organisation : ${org.name}`, org.sector && `Secteur : ${org.sector}`, `Personnes à former : ${org.teamSize}`, org.deadline && `Échéance : ${org.deadline}`, `Contact : ${r.name}${org.role ? ` (${org.role})` : ""}`, r.country && `Pays : ${r.country}`, `WhatsApp : ${r.phone}`, r.email && `Email : ${r.email}`, r.message && `Message : ${r.message}`]
+      : [`Nom : ${r.name}`, r.country && `Pays : ${r.country}`, `WhatsApp : ${r.phone}`, r.email && `Email : ${r.email}`, `Programme : ${r.offer}`, r.message && `Message : ${r.message}`]
+  ).filter(Boolean) as string[];
+  const subject = org ? `Demande de proposition (organisation) : ${org.name}` : `${r.kind === "notify" ? "Demande d'information" : "Nouvelle demande d'inscription"} : ${r.name}`;
+  const intro = org
+    ? "Une organisation demande une proposition de formation."
+    : r.kind === "notify"
+      ? "Une personne souhaite être prévenue de l'ouverture d'un programme."
+      : "Une nouvelle demande d'inscription vient d'arriver.";
   return send({
     to: to.join(", "),
-    subject: `${r.kind === "notify" ? "Demande d'information" : "Nouvelle demande d'inscription"} : ${r.name}`,
+    subject,
     html: layout({
       firstName: "l'équipe",
-      intro: `${r.kind === "notify" ? "Une personne souhaite être prévenue de l'ouverture d'un programme." : "Une nouvelle demande d'inscription vient d'arriver."}<br><br>${lines.map(esc).join("<br>")}`,
+      intro: `${intro}<br><br>${lines.map(esc).join("<br>")}`,
       button: "Voir les demandes",
       url,
-      outro: "Recontactez la personne sur WhatsApp, puis créez son compte depuis l'administration.",
+      outro: org ? "Recontactez la personne pour préparer la proposition." : "Recontactez la personne sur WhatsApp, puis créez son compte depuis l'administration.",
     }),
     text: `${lines.join("\n")}\n\nDemandes : ${url}`,
   });

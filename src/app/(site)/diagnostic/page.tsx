@@ -1,7 +1,7 @@
 import { FeatureGate } from "@/components/features/feature-gate";
 import type { Metadata } from "next";
 import { HeartHandshake, ListChecks, Sparkles } from "lucide-react";
-import { Container, Pill } from "@/components/site/ui";
+import { Container, IconCard, Pill } from "@/components/site/ui";
 import { FounderCard } from "@/components/site/founder";
 import { fr } from "@/lib/diagnostic/questions";
 import { DiagnosticApp } from "./diagnostic-app";
@@ -29,21 +29,15 @@ export default function DiagnosticPage() {
           <div className="grid gap-3">
             <Pill>Diagnostic gratuit · 8 minutes</Pill>
             <h1 className="font-heading text-4xl leading-[1.05] font-extrabold text-brand-deep sm:text-5xl">{fr("Qu'est-ce qui freine")} <span className="text-coral">votre anglais</span> ?</h1>
-            <p className="max-w-2xl text-lg text-ink/75">{fr("Répondez à quelques questions sur votre parcours : Coach Ish vous explique ce qui vous bloque vraiment, et comment avancer.")}</p>
+            <p className="max-w-2xl text-lg text-ink/75">{fr("Répondez à quelques questions sur votre parcours : votre rapport vous explique ce qui vous bloque vraiment, et comment avancer.")}</p>
           </div>
           <DiagnosticApp />
         </div>
         <aside className="no-print grid gap-4 lg:sticky lg:top-24">
           {PROMISES.map((p, i) => (
-            <div key={p.title} className="flex gap-4 rounded-3xl border border-[#E3E7F0] bg-white p-5">
-              <span className="flex size-11 shrink-0 items-center justify-center rounded-full border-2 border-coral bg-white font-heading font-extrabold text-coral shadow-[0_4px_0_0_var(--color-coral)]">{i + 1}</span>
-              <div>
-                <p className="flex items-center gap-2 font-bold text-brand-deep">
-                  <p.icon className="size-4 text-primary" aria-hidden /> {p.title}
-                </p>
-                <p className="text-sm text-muted-foreground">{fr(p.text)}</p>
-              </div>
-            </div>
+            <IconCard key={p.title} icon={<p.icon aria-hidden />} title={`${i + 1}. ${p.title}`} titleAs="p" bodyClassName="text-sm">
+              <p>{fr(p.text)}</p>
+            </IconCard>
           ))}
           <FounderCard className="w-fit" />
         </aside>

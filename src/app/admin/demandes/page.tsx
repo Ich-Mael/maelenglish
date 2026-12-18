@@ -38,7 +38,7 @@ async function Requests({ searchParams }: { searchParams: Promise<Record<string,
 
   return (
     <div className="max-w-5xl">
-      <PageHeader title="Sign-up requests" subtitle="Sent from the website's « S'inscrire » form." />
+      <PageHeader title="Sign-up requests" subtitle="Sent from the website's « S'inscrire » form and the « Demander une proposition » form of /organisations." />
       <nav className="mb-4 flex flex-wrap gap-1" aria-label="Filter">
         {TABS.map((t) => (
           <Link key={t.value} href={`?statut=${t.value}`} aria-current={status === t.value ? "page" : undefined} className={cn("rounded-xl px-3 py-2 text-sm font-semibold", status === t.value ? "bg-primary text-white" : "text-ink/80 hover:bg-brand-soft")}>
@@ -53,7 +53,7 @@ async function Requests({ searchParams }: { searchParams: Promise<Record<string,
           {items.map((r) => {
             const st = STATUS[r.status as keyof typeof STATUS];
             const offer = offerName(r.program ?? "");
-            const hello = waLink(`Bonjour ${r.firstName},\n\nIci l'équipe MaelEnglish. Merci pour votre demande (${offer}).\n\n`).replace(/^https:\/\/wa\.me\/\d+/, `https://wa.me/${r.phoneE164}`);
+            const hello = waLink(`Bonjour ${r.firstName},\n\nIci l'équipe MaelEnglish. Merci pour votre demande (${r.organization ? `formation pour ${r.organization.name}` : offer}).\n\n`).replace(/^https:\/\/wa\.me\/\d+/, `https://wa.me/${r.phoneE164}`);
             const create = `/admin/utilisateurs/nouveau?${new URLSearchParams({ prenom: r.firstName, nom: r.lastName, tel: `+${r.phoneE164}`, email: r.email ?? "" })}`;
             return (
               <li key={String(r._id)} className="rounded-2xl border border-border bg-card p-4">
@@ -62,11 +62,22 @@ async function Requests({ searchParams }: { searchParams: Promise<Record<string,
                     <p className="flex flex-wrap items-center gap-2 font-semibold text-brand-deep">
                       {r.firstName} {r.lastName} <Pill tone={st.tone}>{st.label}</Pill>
                       {r.kind === "notify" && <Pill tone="blue">Notify when open</Pill>}
+                      {r.kind === "organisation" && <Pill tone="blue">Organisation</Pill>}
                     </p>
-                    <p className="text-sm text-primary">{offer}</p>
+                    {r.organization ? (
+                      <p className="text-sm text-primary">
+                        <strong>{r.organization.name}</strong> · {r.organization.teamSize} people
+                        {r.organization.sector ? ` · ${r.organization.sector}` : ""}
+                        {r.organization.deadline ? ` · deadline: ${r.organization.deadline}` : ""}
+                        {r.organization.role ? ` · contact: ${r.organization.role}` : ""}
+                      </p>
+                    ) : (
+                      <p className="text-sm text-primary">{offer}</p>
+                    )}
                     <p className="mt-1 text-sm text-muted-foreground">
                       {displayPhone(r.phoneE164)}
-                      {r.email ? ` · ${r.email}` : ""} · {LEVEL[r.level ?? "unknown"]}
+                      {r.email ? ` · ${r.email}` : ""}
+                      {r.kind === "organisation" ? "" : ` · ${LEVEL[r.level ?? "unknown"]}`}
                       {countryName(r.country) ? ` · ${countryName(r.country)}` : ""}{r.profession ? ` · ${r.profession}` : ""} · received on {fmtDate(r.createdAt)}
                     </p>
                     {r.message && <p className="mt-2 rounded-xl bg-muted/60 px-3 py-2 text-sm whitespace-pre-line text-ink/85">{r.message}</p>}
@@ -80,9 +91,11 @@ async function Requests({ searchParams }: { searchParams: Promise<Record<string,
                         <Mail className="size-4" aria-hidden /> Email
                       </a>
                     )}
-                    <Link href={create} className={btn.primary}>
-                      <UserPlus className="size-4" aria-hidden /> Create the account
-                    </Link>
+                    {r.kind !== "organisation" && (
+                      <Link href={create} className={btn.primary}>
+                        <UserPlus className="size-4" aria-hidden /> Create the account
+                      </Link>
+                    )}
                   </div>
                 </div>
                 <AdminForm action={updateRequestAction} className="mt-3 gap-2 border-t border-border pt-3">

@@ -145,7 +145,7 @@ export function DiagnosticApp() {
         <div className="grid justify-items-center gap-4">
           <Loader2 className="size-12 animate-spin text-coral" aria-hidden />
           <p className="font-heading text-2xl font-extrabold text-brand-deep">Analyse de votre parcours…</p>
-          <p className="max-w-sm text-muted-foreground">{fr("Coach Ish prépare votre rapport personnalisé : quelques secondes.")}</p>
+          <p className="max-w-sm text-muted-foreground">{fr("Nous préparons votre rapport personnalisé : quelques secondes.")}</p>
         </div>
       </div>
     );

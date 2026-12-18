@@ -293,16 +293,32 @@ html {
   35% { text-shadow: 0 0 24px rgb(255 87 87 / 0.45); }
   100% { text-shadow: 0 0 0 rgb(255 87 87 / 0); }
 }
+@keyframes hero-shine {
+  0%, 70% { transform: translateX(-120%) skewX(-20deg); }
+  100% { transform: translateX(260%) skewX(-20deg); }
+}
+@keyframes hero-ping {
+  0% { transform: scale(1); opacity: 0.7; }
+  80%, 100% { transform: scale(2.6); opacity: 0; }
+}
+/* Banner scenes (home): 4 scenes × 6 s. Each fades in, holds, fades out. */
+@keyframes scene { 0% { opacity: 0; visibility: hidden; } 3%, 25% { opacity: 1; visibility: visible; } 29%, 100% { opacity: 0; visibility: hidden; } }
+@keyframes scene-box { 0%, 1% { opacity: 0; transform: translateY(16px); } 5%, 23.5% { opacity: 1; transform: none; } 25.5%, 100% { opacity: 0; transform: translateY(-8px); } }
+@keyframes scene-bar { 0% { transform: scaleX(0); } 25% { transform: scaleX(1); } 25.01%, 100% { transform: scaleX(0); } }
+/* Without motion: the first scene only, its bar full. */
+.hero-scenes > :not(:first-child) { opacity: 0; visibility: hidden; }
+.hero-scene-bar { transform: scaleX(0); }
+li:first-child > span > .hero-scene-bar { transform: scaleX(1); }
 @keyframes reveal-up {
   from { opacity: 0; transform: translateY(44px) scale(0.98); }
   to { opacity: 1; transform: none; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .hero-in > * { animation: hero-in 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
-  .hero-in > :nth-child(2) { animation-delay: 0.08s; }
-  .hero-in > :nth-child(3) { animation-delay: 0.16s; }
-  .hero-in > :nth-child(4) { animation-delay: 0.24s; }
-  .hero-in > :nth-child(5) { animation-delay: 0.32s; }
+  .hero-in > * { animation: hero-in 0.9s cubic-bezier(0.16, 1, 0.3, 1) both; }
+  .hero-in > :nth-child(2) { animation-delay: 0.7s; }
+  .hero-in > :nth-child(3) { animation-delay: 0.85s; }
+  .hero-in > :nth-child(4) { animation-delay: 1s; }
+  .hero-in > :nth-child(5) { animation-delay: 1.1s; }
   .hero-photo { animation: photo-in 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) 0.1s both; }
 
   /* Slogan: words rise in one after another, then a coral stroke draws under « Your Profession »
@@ -311,8 +327,8 @@ html {
   .hero-word {
     display: inline-block;
     white-space: pre;
-    animation: word-in 0.55s cubic-bezier(0.2, 0.7, 0.2, 1) both;
-    animation-delay: calc(0.1s + var(--i, 0) * 0.09s);
+    animation: word-in 0.8s cubic-bezier(0.16, 1, 0.3, 1) both;
+    animation-delay: calc(0.1s + var(--i, 0) * 0.08s);
   }
   .hero-stroke path {
     stroke-dasharray: 1;
@@ -320,6 +336,39 @@ html {
     animation: stroke-draw 0.7s cubic-bezier(0.6, 0, 0.3, 1) 0.85s forwards;
   }
   .hero-profession { animation: profession-glow 1.6s ease-out 1.3s both; }
+
+  /* Banner: proof chips rise in turn, a shine crosses the test button, the ring turns, the phrases take turns. */
+  .hero-chip { animation: hero-in 0.8s cubic-bezier(0.16, 1, 0.3, 1) both; animation-delay: calc(1.1s + var(--i, 0) * 0.1s); }
+  .hero-shine::after {
+    content: "";
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 40%;
+    background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.35), transparent);
+    animation: hero-shine 2.2s ease-in-out 1.4s 1 both;
+    pointer-events: none;
+  }
+  .hero-ping::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 9999px;
+    background: var(--color-coral);
+    animation: hero-ping 1.8s cubic-bezier(0, 0, 0.2, 1) infinite;
+  }
+  .hero-scenes > * { opacity: 0; animation: scene 24s linear infinite both; animation-delay: calc(var(--d, 0) * 1s); }
+  .hero-scenes > :nth-child(1) { --d: -1; }
+  .hero-scenes > :nth-child(2) { --d: 5; }
+  .hero-scenes > :nth-child(3) { --d: 11; }
+  .hero-scenes > :nth-child(4) { --d: 17; }
+  .hero-scenes .hero-scene-box { animation: scene-box 24s ease-out infinite both; animation-delay: calc(var(--d, 0) * 1s); }
+  .hero-scene-bar { animation: scene-bar 24s linear infinite both; animation-delay: calc(var(--i, 0) * 6s - 1s); }
+  li:first-child > span > .hero-scene-bar { transform: none; }
+  /* The banner's entrance plays once, AFTER the preloader: while the preloader is on screen (the script sets
+     data-js and no data-state), every entrance animation waits, paused on its first frame. */
+  html:has(#me-preloader[data-js]:not([data-state])) :is(.hero-in, .hero-in *) { animation-play-state: paused; }
+  /* Home redesign: the banner tiles rise in turn. */
+  .hero-tile { animation: hero-in 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both; animation-delay: calc(0.35s + var(--i, 0) * 0.1s); }
 
   @supports (animation-timeline: view()) {
     .reveal {

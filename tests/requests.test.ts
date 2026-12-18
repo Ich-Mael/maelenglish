@@ -2,7 +2,7 @@ import mongoose from "mongoose";
 import { MongoMemoryServer } from "mongodb-memory-server";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { EnrollmentRequest, User } from "@/models";
-import { adminEmails, countNewRequests, createRequest, listRequests, offerName, updateRequest } from "@/lib/requests";
+import { adminEmails, countNewRequests, createOrgRequest, createRequest, listRequests, offerName, updateRequest } from "@/lib/requests";
 
 let mongo: MongoMemoryServer;
 beforeAll(async () => {
@@ -55,5 +55,17 @@ describe("sign-up requests", () => {
     await expect(updateRequest("nope", String(staff._id), { status: "closed" })).rejects.toThrow(/introuvable/);
     expect(await adminEmails()).toEqual(["boss@example.com"]);
     expect(await EnrollmentRequest.countDocuments()).toBe(2);
+  });
+
+  it("saves an organisation's proposal request with the contact person", async () => {
+    const org = { ...valid, organization: "ONG Lumière", sector: "ONG", teamSize: "6 à 15", deadline: "mars", role: "RH" };
+    await expect(createOrgRequest({ ...org, organization: " " })).rejects.toThrow(/organisation/);
+    await expect(createOrgRequest({ ...org, teamSize: "1000" })).rejects.toThrow(/nombre de personnes/);
+    await expect(createOrgRequest({ ...org, consent: false })).rejects.toThrow(/recontactions/);
+    const r = await createOrgRequest({ ...org, program: "aviation", kind: "notify" });
+    expect(r).toMatchObject({ kind: "organisation", program: "", level: "unknown", organization: { name: "ONG Lumière", teamSize: "6 à 15", sector: "ONG", deadline: "mars", role: "RH" } });
+    const [saved] = await listRequests("new");
+    expect(saved).toMatchObject({ kind: "organisation", organization: { name: "ONG Lumière" } });
+    expect((await createRequest(valid)).organization).toBeUndefined();
   });
 });

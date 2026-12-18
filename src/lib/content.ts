@@ -94,7 +94,7 @@ export const COACHING = {
     { icon: "GraduationCap", title: "Examen (IELTS, TOEFL…)", text: "Préparer les épreuves orales et écrites avec une méthode et des entraînements ciblés." },
   ],
   steps: [
-    { title: "Diagnostic", text: "Un premier échange pour évaluer votre niveau et comprendre votre métier et votre objectif." },
+    { title: "Bilan de départ", text: "Un premier échange pour évaluer votre niveau et comprendre votre métier et votre objectif." },
     { title: "Programme sur mesure", text: "Un plan de séances construit autour de vos situations réelles et de votre échéance." },
     { title: "Séances avec votre coach", text: "Mises en situation, corrections immédiates, exercices ciblés entre les séances." },
     { title: "Suivi et bilan", text: "Un point régulier sur vos progrès et un bilan final avec des recommandations." },
@@ -105,9 +105,9 @@ export const COACHING = {
     { role: "Négociation", en: "We could meet halfway on the price.", fr: "Nous pourrions trouver un compromis sur le prix." },
   ],
   faq: [
-    { q: "Quel niveau faut-il pour commencer ?", a: "Aucun niveau minimum. Le diagnostic de départ sert justement à construire un programme adapté, du débutant qui veut oser parler au cadre qui veut perfectionner son anglais professionnel." },
+    { q: "Quel niveau faut-il pour commencer ?", a: "Aucun niveau minimum. Le bilan de départ sert justement à construire un programme adapté, du débutant qui veut oser parler au cadre qui veut perfectionner son anglais professionnel." },
     { q: "Les séances se font en ligne ?", a: "Oui, 100 % en ligne, en visioconférence : vous suivez votre coaching depuis votre ordinateur ou votre téléphone, où que vous soyez et selon votre emploi du temps." },
-    { q: "Combien de temps dure un coaching ?", a: "Il est construit autour de votre échéance : les séances s’enchaînent jusqu’au jour J (votre entretien, votre présentation, votre examen). Le nombre et le rythme des séances sont fixés ensemble après le diagnostic." },
+    { q: "Combien de temps dure un coaching ?", a: "Il est construit autour de votre échéance : les séances s’enchaînent jusqu’au jour J (votre entretien, votre présentation, votre examen). Le nombre et le rythme des séances sont fixés ensemble après le bilan de départ." },
     { q: "Quelle différence avec les programmes ?", a: "Les programmes sont des cours sur l’application, avec des leçons, des exercices et des devoirs corrigés. Le coaching est un accompagnement premium en cours individuels, en direct avec votre coach, entièrement consacré à un objectif précis." },
     { q: "Quel est le tarif ?", a: "Le tarif dépend de la formule choisie (nombre et fréquence des séances). Écrivez-nous sur WhatsApp : un conseiller vous envoie une proposition adaptée." },
     { q: "Mon entreprise peut-elle prendre en charge le coaching ?", a: "Oui. Nous établissons un devis et un programme pour l’entreprise, pour un collaborateur ou pour une équipe." },
@@ -140,5 +140,13 @@ export const FOUNDER = {
     { title: "Professionnel de l’aviation", text: "Contrôleur aérien : l’anglais au quotidien avec les pilotes du monde entier" },
   ],
   quote: "L’anglais n’est pas une matière, c’est un outil de travail.",
+  /** Hero overline and /coaching (spec LANDING_PAGE_REWRITE_SPEC.md §4.1, §5). */
+  overline: "contrôleur aérien et formateur certifié TEFL",
+  /** « Votre coach »: the highlighted statement and the three credibility cards (spec §4.3). */
+  statement: "Dans une tour de contrôle, une phrase mal comprise n’est pas une option. J’enseigne l’anglais avec la même exigence : clair, précis, utile dès demain au travail.",
+  proofs: [
+    { title: "Contrôleur aérien", text: "l’anglais est mon outil de travail quotidien avec des pilotes du monde entier." },
+    { title: "Certifié TEFL", text: "Teaching English as a Foreign Language, institut de formation accrédité aux États-Unis." },
+  ],
 } as const;
 

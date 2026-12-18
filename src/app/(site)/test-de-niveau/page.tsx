@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { ArrowRight, Check, Clock, Crown, Headphones, MessagesSquare, SpellCheck } from "lucide-react";
 import { FeatureGate } from "@/components/features/feature-gate";
-import { BUTTON, Container, Pill } from "@/components/site/ui";
+import { BUTTON, Container, IconCard, Pill } from "@/components/site/ui";
 import { cn } from "@/lib/utils";
 import { fr } from "@/lib/diagnostic/questions";
 import { premiumOffer } from "@/lib/placement/premium";
@@ -18,7 +18,7 @@ export const metadata: Metadata = {
 const PROMISES = [
   { icon: SpellCheck, title: "Grammaire et vocabulaire", text: "30 questions du monde du travail, de A1 à C1." },
   { icon: Headphones, title: "Écoute et prononciation", text: "5 audios avec des accents variés (Ghana, Nigeria, international)." },
-  { icon: MessagesSquare, title: "Premium : votre oral et votre plan", text: "Une conversation de 3 minutes avec Team Ish, vos phrases corrigées et une feuille de route sur 3 mois relue par un coach." },
+  { icon: MessagesSquare, title: "Premium : votre oral et votre plan", text: "Une conversation de 3 minutes avec Team Ish, notre IA de conversation, vos phrases corrigées et une feuille de route sur 3 mois relue par un coach." },
 ];
 
 async function Start() {
@@ -104,15 +104,9 @@ export default function PlacementPage() {
           </div>
           <aside className="no-print grid gap-4 lg:sticky lg:top-24">
             {PROMISES.map((p) => (
-              <div key={p.title} className="flex gap-4 rounded-3xl border border-[#E3E7F0] bg-white p-5">
-                <span className="flex size-11 shrink-0 items-center justify-center rounded-full border-2 border-coral bg-white text-coral shadow-[0_4px_0_0_var(--color-coral)]">
-                  <p.icon className="size-5" aria-hidden />
-                </span>
-                <div>
-                  <p className="font-bold text-brand-deep">{p.title}</p>
-                  <p className="text-sm text-muted-foreground">{fr(p.text)}</p>
-                </div>
-              </div>
+              <IconCard key={p.title} icon={<p.icon aria-hidden />} title={p.title} titleAs="p" bodyClassName="text-sm">
+                <p>{fr(p.text)}</p>
+              </IconCard>
             ))}
             <p className="flex items-center gap-2 px-2 text-sm text-muted-foreground">
               <Clock className="size-4 text-primary" aria-hidden /> {fr("Résultat immédiat, envoyé aussi par email. Indicatif : ne remplace pas le TOEIC ou l'IELTS.")}

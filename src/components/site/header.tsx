@@ -14,6 +14,8 @@ const NAV: { href: string; label: string; badge?: string }[] = [
   { href: "/#programmes", label: "Programmes" },
   { href: "/#methode", label: "Méthode" },
   { href: "/coaching", label: "Coaching" },
+  { href: "/organisations", label: "Organisations" },
+  { href: "/#tarifs", label: "Tarifs" },
 ];
 
 export function SiteHeader() {

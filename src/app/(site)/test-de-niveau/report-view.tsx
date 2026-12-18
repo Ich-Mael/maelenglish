@@ -175,7 +175,7 @@ export function PlacementReport({ report: r, emailedTo, token, diagnosticOn, onR
               </li>
             ))}
           </ul>
-          {sp.tip && <p className="rounded-2xl border-2 border-coral/40 bg-white p-4 text-sm text-ink"><strong className="text-coral-dark">Le conseil de Coach Ish : </strong>{sp.tip}</p>}
+          {sp.tip && <p className="rounded-2xl border-2 border-coral/40 bg-white p-4 text-sm text-ink"><strong className="text-coral-dark">Le conseil de Team Ish : </strong>{sp.tip}</p>}
         </section>
       )}
 

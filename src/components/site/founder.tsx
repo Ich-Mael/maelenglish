@@ -1,12 +1,10 @@
-import { BadgeCheck, Compass, Lightbulb, Plane, Quote, Trophy } from "lucide-react";
+import { BadgeCheck, ChevronDown, Compass, Lightbulb, MapPin, Plane, Quote, Trophy } from "lucide-react";
 import { FOUNDER } from "@/lib/content";
 import { waLink } from "@/lib/site";
 import { Photo } from "./photo";
-import { Pill } from "./ui";
+import { IconCard, Pill } from "./ui";
 import { WhatsAppIcon } from "./icons";
 import { cn } from "cn";
-
-const talkLink = waLink(`Bonjour ${FOUNDER.nickname},\n\nJe souhaite des conseils pour choisir mon programme MaelEnglish.`);
 
 /** Titles of the three story paragraphs (the paragraphs themselves are the founder's own words). */
 const CHAPTERS = [
@@ -15,7 +13,12 @@ const CHAPTERS = [
   { title: "Pourquoi MaelEnglish", icon: Lightbulb },
 ];
 
-/** « Votre coach » section: portrait, mission, key figures, story timeline, quote. */
+/** « Écrivez-moi » on WhatsApp — Ismaël speaks in the first person (spec §2). */
+export const COACH_WA = waLink(`Bonjour ${FOUNDER.nickname},\n\nJe souhaite améliorer mon anglais professionnel.`);
+
+const PROOF_ICONS = [Plane, BadgeCheck, MapPin];
+
+/** « Votre coach » section (3rd on the home page): portrait, statement, three credibility cards, story, quote. */
 export function FounderSection() {
   return (
     <section id="votre-coach" className="relative overflow-clip bg-white py-16 sm:py-24" aria-labelledby="founder-title">
@@ -36,27 +39,9 @@ export function FounderSection() {
             </span>
             <div className="absolute -bottom-6 left-1/2 w-max -translate-x-1/2 rounded-2xl border-2 border-coral bg-white px-5 py-2.5 text-center shadow-xl">
               <p className="font-heading text-xl font-extrabold text-brand-deep">{FOUNDER.name}</p>
-              <p className="text-xs font-bold text-coral-dark">{FOUNDER.nickname} · Formateur certifié</p>
+              <p className="text-xs font-bold text-coral-dark">{FOUNDER.nickname} · Contrôleur aérien</p>
             </div>
           </div>
-
-          {/* Credentials under the portrait */}
-          <ul className="reveal mt-12 grid gap-3">
-            {FOUNDER.credentials.map((c, i) => {
-              const Icon = i === 0 ? BadgeCheck : Plane;
-              return (
-                <li key={c.title} className="flex items-start gap-3 rounded-2xl border border-border bg-card p-4 shadow-[0_1px_2px_rgb(20_31_77/0.05)]">
-                  <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-primary">
-                    <Icon className="size-5" aria-hidden />
-                  </span>
-                  <span>
-                    <span className="block font-heading text-lg leading-tight font-extrabold text-primary">{c.title}</span>
-                    <span className="mt-0.5 block text-sm text-muted-foreground">{c.text}</span>
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
         </div>
 
         {/* Story */}
@@ -64,24 +49,30 @@ export function FounderSection() {
           <div className="reveal">
             <Pill>Votre coach</Pill>
             <h2 id="founder-title" className="mt-3 text-4xl font-extrabold text-primary text-balance sm:text-5xl">
-              Bonjour, je suis <span className="text-coral">{FOUNDER.firstName}</span>
+              Bonjour, je suis <span className="text-coral">{FOUNDER.firstName}</span>.
             </h2>
-            <p className="mt-2 text-lg text-muted-foreground">{FOUNDER.greeting}</p>
-            <p className="mt-6 border-l-4 border-coral pl-5 font-heading text-xl leading-snug font-bold text-brand-deep sm:text-2xl">
-              {FOUNDER.tagline}
-            </p>
+            <p className="mt-2 text-xl font-semibold text-brand-deep">Mes apprenants m’appellent {FOUNDER.nickname}.</p>
           </div>
 
-          <ul className="reveal mt-8 grid grid-cols-2 gap-2 sm:gap-3">
-            {FOUNDER.facts.map((f) => (
-              <li key={f.label} className="rounded-2xl border border-border bg-card p-3 shadow-[0_1px_2px_rgb(20_31_77/0.05)] sm:p-4">
-                <p className="font-heading text-lg leading-tight font-extrabold text-primary sm:text-2xl">{f.value}</p>
-                <p className="mt-1 text-xs text-muted-foreground sm:text-sm">{f.label}</p>
-              </li>
-            ))}
+          <figure className="reveal mt-7 rounded-3xl border-l-4 border-coral bg-coral-soft/50 p-5 sm:p-6">
+            <blockquote className="font-heading text-xl leading-snug font-bold text-brand-deep sm:text-2xl">« {FOUNDER.statement} »</blockquote>
+          </figure>
+
+          <ul className="reveal mt-7 grid gap-3 sm:grid-cols-2">
+            {FOUNDER.proofs.map((f, i) => {
+              const Icon = PROOF_ICONS[i] ?? BadgeCheck;
+              return (
+                <li key={f.title} className="flex">
+                  <IconCard icon={<Icon aria-hidden />} title={f.title} className="w-full" bodyClassName="text-sm">
+                    <p>{f.text.charAt(0).toUpperCase() + f.text.slice(1)}</p>
+                  </IconCard>
+                </li>
+              );
+            })}
           </ul>
 
-          <ol className="relative mt-10 grid gap-8 before:absolute before:top-2 before:bottom-2 before:left-5 before:w-0.5 before:bg-gradient-to-b before:from-primary/40 before:via-coral/40 before:to-transparent">
+          {/* The story: a timeline from sm, folded paragraphs on phones. */}
+          <ol className="relative mt-10 hidden gap-8 before:absolute before:top-2 before:bottom-2 before:left-5 before:w-0.5 before:bg-gradient-to-b before:from-primary/40 before:via-coral/40 before:to-transparent sm:grid">
             {FOUNDER.story.map((text, i) => {
               const c = CHAPTERS[i] ?? CHAPTERS[CHAPTERS.length - 1];
               return (
@@ -101,6 +92,21 @@ export function FounderSection() {
               );
             })}
           </ol>
+          <div className="mt-8 grid gap-2 sm:hidden">
+            {FOUNDER.story.map((text, i) => {
+              const c = CHAPTERS[i] ?? CHAPTERS[CHAPTERS.length - 1];
+              return (
+                <details key={c.title} className="group rounded-2xl border border-border bg-card">
+                  <summary className="flex cursor-pointer list-none items-center gap-3 p-4 font-extrabold text-brand-deep [&::-webkit-details-marker]:hidden">
+                    <c.icon className="size-5 shrink-0 text-primary" aria-hidden />
+                    <span className="flex-1">{c.title}</span>
+                    <ChevronDown className="size-5 shrink-0 text-primary transition group-open:rotate-180" aria-hidden />
+                  </summary>
+                  <p className="px-4 pb-4 leading-relaxed text-ink/80">{text}</p>
+                </details>
+              );
+            })}
+          </div>
 
           <figure className="reveal relative mt-10 overflow-hidden rounded-3xl bg-brand-deep p-6 text-white sm:p-8">
             <Quote className="absolute right-4 -bottom-4 size-28 text-white/10" aria-hidden />
@@ -113,14 +119,11 @@ export function FounderSection() {
                 <span className="block font-bold">{FOUNDER.nickname}</span>
                 <span className="block text-sm text-white/75">{FOUNDER.name}</span>
               </span>
-              {/* Talk to Coach Ish, inside the quote card: white button. */}
-              <a href={talkLink} target="_blank" rel="noopener" className="ml-auto inline-flex h-11 items-center gap-2 rounded-xl bg-white px-4 text-sm font-bold text-brand-deep shadow-[0_4px_0_0_rgb(255_255_255/0.35)] transition hover:bg-brand-soft active:translate-y-0.5 active:shadow-none">
-                <WhatsAppIcon className="size-5 text-[#25D366]" /> Parler à {FOUNDER.nickname}
+              <a href={COACH_WA} target="_blank" rel="noopener" data-cta="whatsapp-coach" className="ml-auto inline-flex h-11 items-center gap-2 rounded-xl bg-white px-4 text-sm font-bold text-brand-deep shadow-[0_4px_0_0_rgb(255_255_255/0.35)] transition hover:bg-brand-soft active:translate-y-0.5 active:shadow-none">
+                <WhatsAppIcon className="size-5 text-[#25D366]" /> Écrivez-moi sur WhatsApp
               </a>
             </figcaption>
           </figure>
-
-
         </div>
       </div>
     </section>

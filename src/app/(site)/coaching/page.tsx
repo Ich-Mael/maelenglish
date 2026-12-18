@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
-import { WhenLaunched } from "@/components/features/feature-gate";
-import Link from "next/link";
-import { ArrowDown, ArrowRight, CalendarCheck, ChevronDown, Crown, Phone, UserCheck, Video } from "lucide-react";
-import { COACHING } from "@/lib/content";
+import { ArrowDown, CalendarCheck, ChevronDown, Crown, Phone, UserCheck, Video } from "lucide-react";
+import { COACHING, FOUNDER } from "@/lib/content";
+import { LANDING, priceLabel } from "@/lib/landing";
+import { Photo } from "@/components/site/photo";
+import { ResultCard } from "@/components/site/testimonials";
 import { COACHING_WA, PHONE_DISPLAY, PHONE_TEL } from "@/lib/site";
-import { BUTTON, Container, PhraseCard, Pill, SectionHead, WhatsAppButton } from "@/components/site/ui";
+import { BUTTON, Container, IconCard, PhraseCard, Pill, SectionHead, WhatsAppButton } from "@/components/site/ui";
 import { FounderCard } from "@/components/site/founder";
 import { GOAL_ICONS } from "@/components/site/icons";
 
@@ -15,6 +16,11 @@ export const metadata: Metadata = {
   alternates: { canonical: "/coaching" },
 };
 
+/** « Quel est le tarif ? » shows the premium coaching's « à partir de » price once set (src/lib/landing.ts). */
+const faq = COACHING.faq.map((f) =>
+  f.q === "Quel est le tarif ?" && LANDING.prices.premium ? { ...f, a: `${priceLabel(LANDING.prices.premium)}. ${f.a}` } : f,
+);
+
 export default function CoachingPage() {
   return (
     <>
@@ -22,6 +28,14 @@ export default function CoachingPage() {
         <div aria-hidden className="pointer-events-none absolute -top-48 -right-40 size-[34rem] bg-[radial-gradient(closest-side,var(--color-coral-soft),transparent)]" />
         <Container className="relative grid items-center gap-12 py-12 sm:py-16 lg:grid-cols-[1.3fr_1fr] lg:py-20">
           <div>
+            <p className="mb-4 flex items-center gap-3">
+              <span className="size-12 shrink-0 overflow-hidden rounded-full bg-[#070b1d] ring-2 ring-coral">
+                <Photo name={FOUNDER.photo} alt={FOUNDER.name} sizes="48px" position="center 25%" eager />
+              </span>
+              <span className="text-sm font-bold text-coral-dark">
+                Avec {FOUNDER.name} · {FOUNDER.overline}
+              </span>
+            </p>
             <div className="flex flex-wrap items-center gap-2">
               <Pill>MaelEnglish Coaching</Pill>
               <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-deep px-3 py-1 text-xs font-bold tracking-wide text-white uppercase">
@@ -36,11 +50,9 @@ export default function CoachingPage() {
               une présentation, une négociation ou un examen. Chaque séance prépare votre jour J.
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
-              <WhenLaunched feature="diagnostic">
-                <Link href="/diagnostic" className={BUTTON.coral}>
-                  Demander mon diagnostic <ArrowRight className="size-5" aria-hidden />
-                </Link>
-              </WhenLaunched>
+              <WhatsAppButton href={COACHING_WA} cta="whatsapp-coaching-hero">
+                Parler de mon objectif sur WhatsApp
+              </WhatsAppButton>
               <a href="#deroulement" className={BUTTON.outline}>
                 Comment ça marche <ArrowDown className="size-4" aria-hidden />
               </a>
@@ -70,14 +82,10 @@ export default function CoachingPage() {
             {COACHING.goals.map((a) => {
               const Icon = GOAL_ICONS[a.icon];
               return (
-                <li key={a.title} className="flex gap-4 rounded-3xl border-2 border-border bg-card p-6">
-                  <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-brand-soft text-primary">
-                    <Icon className="size-6" aria-hidden />
-                  </span>
-                  <div>
-                    <h3 className="text-lg font-extrabold text-brand-deep">{a.title}</h3>
-                    <p className="mt-1 text-muted-foreground">{a.text}</p>
-                  </div>
+                <li key={a.title} className="flex">
+                  <IconCard icon={<Icon aria-hidden />} title={a.title} className="w-full">
+                    <p>{a.text}</p>
+                  </IconCard>
                 </li>
               );
             })}
@@ -90,23 +98,34 @@ export default function CoachingPage() {
           <SectionHead pill="Le déroulement" title="Quatre étapes, un programme sur mesure" />
           <ol className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
             {COACHING.steps.map((s, i) => (
-              <li key={s.title} className="rounded-3xl border-2 border-border bg-card p-6">
-                <span className="mb-4 flex size-11 items-center justify-center rounded-2xl border-2 border-coral bg-white font-heading text-xl font-extrabold text-coral shadow-[0_4px_0_0_var(--color-coral)]">
-                  {i + 1}
-                </span>
-                <h3 className="text-lg font-extrabold text-brand-deep">{s.title}</h3>
-                <p className="mt-1.5 text-muted-foreground">{s.text}</p>
+              <li key={s.title} className="flex">
+                <IconCard icon={i + 1} title={s.title} className="w-full">
+                  <p>{s.text}</p>
+                </IconCard>
               </li>
             ))}
           </ol>
         </Container>
       </section>
 
+      {LANDING.coachingTestimonials.length > 0 && (
+        <section className="py-16 sm:py-20">
+          <Container>
+            <SectionHead pill="Témoignages" title="Ils ont réussi leur échéance" />
+            <div className="grid gap-5 md:grid-cols-3">
+              {LANDING.coachingTestimonials.map((t, i) => (
+                <ResultCard key={t.name} t={t} i={i} />
+              ))}
+            </div>
+          </Container>
+        </section>
+      )}
+
       <section id="faq" className="py-16 sm:py-20">
         <Container className="max-w-3xl">
           <SectionHead pill="Questions fréquentes" title="Tout ce qu’il faut savoir" />
           <div className="grid gap-3">
-            {COACHING.faq.map((f, i) => (
+            {faq.map((f, i) => (
               <details key={f.q} open={i === 0} className="group rounded-2xl border-2 border-border bg-card open:border-primary/30">
                 <summary className="flex cursor-pointer list-none items-center justify-between gap-3 p-5 font-bold text-brand-deep [&::-webkit-details-marker]:hidden">
                   {f.q}
@@ -127,11 +146,11 @@ export default function CoachingPage() {
               <div>
                 <h2 className="text-3xl font-extrabold">Parlons de votre objectif</h2>
                 <p className="mt-3 text-white/80">
-                  Indiquez-nous votre métier et votre échéance : nous vous proposons un diagnostic et une formule adaptée.
+                  Indiquez-nous votre métier et votre échéance : nous vous proposons un bilan de départ et une formule adaptée.
                 </p>
               </div>
               <div className="flex flex-col gap-3 sm:flex-row lg:flex-col">
-                <WhatsAppButton href={COACHING_WA}>Écrire sur WhatsApp</WhatsAppButton>
+                <WhatsAppButton href={COACHING_WA} cta="whatsapp-coaching-final">Écrire sur WhatsApp</WhatsAppButton>
                 <a href={`tel:${PHONE_TEL}`} className={BUTTON.ghost}>
                   <Phone className="size-4" aria-hidden /> {PHONE_DISPLAY}
                 </a>

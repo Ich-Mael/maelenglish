@@ -199,7 +199,7 @@ export const PROGRAMS: readonly Program[] = [
     vocabulary: ["Développement", "Réseaux", "Données", "Cybersécurité", "Gestion de projet agile", "Cloud"],
     phrases: [
       { en: "I'll push the fix before the stand-up.", fr: "J'envoie le correctif avant la réunion du matin." },
-      { en: "Could you review my pull request?", fr: "Peux-tu relire ma pull request ?" },
+      { en: "Could you review my pull request?", fr: "Pouvez-vous relire ma pull request ?" },
       { en: "The bug only happens in production.", fr: "Le bug ne se produit qu’en production." },
     ],
   },

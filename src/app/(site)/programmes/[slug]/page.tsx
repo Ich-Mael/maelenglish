@@ -28,7 +28,7 @@ import { ICONS } from "@/components/site/icons";
 import { Photo } from "@/components/site/photo";
 import { StatusBadge } from "@/components/site/program-card";
 import { PhraseFlip } from "@/components/site/phrase-flip";
-import { BUTTON, Container, PhraseCard, Pill, SectionHead } from "@/components/site/ui";
+import { BUTTON, Container, IconCard, PhraseCard, Pill, SectionHead } from "@/components/site/ui";
 import { JsonLd, courseJsonLd } from "@/components/site/json-ld";
 import { EnrolledCta } from "@/components/site/enrolled-cta";
 import { WhenLaunched } from "@/components/features/feature-gate";
@@ -152,15 +152,9 @@ function Hero({ program: p, role }: { program: Program; role: string }) {
 
 function Panel({ icon: Icon, title, children }: { icon: React.ComponentType<{ className?: string }>; title: string; children: React.ReactNode }) {
   return (
-    <div className="rounded-3xl border-2 border-border bg-card p-6">
-      <h2 className="mb-3 flex items-center gap-2 text-lg font-extrabold text-brand-deep">
-        <span className="flex size-9 items-center justify-center rounded-xl bg-brand-soft text-primary">
-          <Icon className="size-5" aria-hidden />
-        </span>
-        {title}
-      </h2>
+    <IconCard icon={<Icon aria-hidden />} title={title} titleAs="h2">
       {children}
-    </div>
+    </IconCard>
   );
 }
 
@@ -232,12 +226,10 @@ function Format({ program: p }: { program: Program }) {
           {formatFor(p).map((f) => {
             const Icon = ICONS[f.icon];
             return (
-              <li key={f.label} className="rounded-3xl border-2 border-border bg-card p-6 text-center">
-                <span className="mx-auto mb-3 flex size-12 items-center justify-center rounded-2xl bg-coral-soft text-coral-dark">
-                  <Icon className="size-6" aria-hidden />
-                </span>
-                <h3 className="text-lg font-extrabold text-brand-deep">{f.label}</h3>
-                <p className="mt-1 text-sm text-muted-foreground">{f.text}</p>
+              <li key={f.label} className="flex">
+                <IconCard icon={<Icon aria-hidden />} title={f.label} className="w-full" bodyClassName="text-sm">
+                  <p>{f.text}</p>
+                </IconCard>
               </li>
             );
           })}

@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { LogIn, UserPlus } from "lucide-react";
+import { Gauge, LogIn, UserPlus } from "lucide-react";
+import { WhenLaunched } from "@/components/features/feature-gate";
 import { getCurrentUser } from "@/lib/auth/dal";
 import { AccountMenu } from "./account-menu";
 
@@ -26,9 +27,19 @@ export function LoggedOut() {
         <LogIn className="size-4.5" aria-hidden />
         Connexion
       </Link>
-      <Link href="/inscription" className={signupCls}>
-        <UserPlus className="size-4" aria-hidden /> S&apos;inscrire
-      </Link>
+      {/* The header's action (spec §3): « Test gratuit » once the placement test is launched, « S'inscrire » until then. */}
+      <WhenLaunched
+        feature="placement"
+        fallback={
+          <Link href="/inscription" className={signupCls}>
+            <UserPlus className="size-4" aria-hidden /> S&apos;inscrire
+          </Link>
+        }
+      >
+        <Link href="/test-de-niveau" className={signupCls} data-cta="test-header">
+          <Gauge className="size-4" aria-hidden /> Test gratuit
+        </Link>
+      </WhenLaunched>
     </>
   );
 }
@@ -40,6 +51,16 @@ export async function MobileSignup() {
 }
 
 export function MobileSignupLink() {
+  return (
+    <WhenLaunched feature="placement" fallback={<MobileLink />}>
+      <Link href="/test-de-niveau" className="mt-1 flex items-center gap-2 rounded-xl border-2 border-coral bg-white px-3 py-2.5 font-bold text-coral-dark hover:bg-coral-soft">
+        <Gauge className="size-4" aria-hidden /> Test gratuit
+      </Link>
+    </WhenLaunched>
+  );
+}
+
+function MobileLink() {
   return (
     <Link href="/inscription" className="mt-1 flex items-center gap-2 rounded-xl border-2 border-coral bg-white px-3 py-2.5 font-bold text-coral-dark hover:bg-coral-soft">
       <UserPlus className="size-4" aria-hidden /> S&apos;inscrire

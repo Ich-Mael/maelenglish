@@ -18,7 +18,7 @@ export function SiteFooter() {
         <div>
           <Image src="/images/maelenglish-logo-light.webp" alt="MaelEnglish" width={800} height={259} className="h-auto w-44" />
           <p className="mt-4 max-w-xs text-sm">
-            L&apos;anglais de votre métier, 100 % en ligne, avec un coach qui corrige chaque étape.
+            L&apos;anglais de votre métier, 100 % en ligne, avec Ismaël Zerbo, « Coach Ish », contrôleur aérien et formateur certifié TEFL.
           </p>
         </div>
         <FooterCol title="Programmes">
@@ -31,6 +31,8 @@ export function SiteFooter() {
         </FooterCol>
         <FooterCol title="MaelEnglish">
           <FooterLink href="/coaching">Coaching premium</FooterLink>
+          <FooterLink href="/organisations">Organisations</FooterLink>
+          <FooterLink href="/#tarifs">Tarifs</FooterLink>
           <WhenLaunched feature="diagnostic">
             <FooterLink href="/diagnostic">Diagnostic gratuit</FooterLink>
           </WhenLaunched>

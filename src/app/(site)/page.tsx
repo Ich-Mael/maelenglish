@@ -1,61 +1,208 @@
 import type { Metadata } from "next";
 import Image from "next/image";
-import { WhenLaunched } from "@/components/features/feature-gate";
 import Link from "next/link";
-import { ArrowDown, ArrowRight, BadgeCheck, Clock, Gauge, Headphones, Laptop, LayoutGrid, Mic, Quote, Crown, Stethoscope, UserPlus, Users } from "lucide-react";
+import { preload } from "react-dom";
+import { WhenLaunched } from "@/components/features/feature-gate";
+import { ArrowRight, BadgeCheck, Briefcase, Building2, ChevronDown, Clock, Crown, Gauge, Headphones, Laptop, Presentation, Smartphone, Sparkles, Stethoscope, UserRound, Users, Video } from "lucide-react";
 import { fr } from "@/lib/diagnostic/questions";
-import { PROGRAMS, whatsappLink } from "@/lib/catalog";
-import { COACHING, METHOD_STEPS, STATS, TESTIMONIALS } from "@/lib/content";
-import { GOAL_ICONS } from "@/components/site/icons";
-import { signupHref } from "@/lib/site";
-import { ProgramCard } from "@/components/site/program-card";
-import { Carousel } from "@/components/site/carousel";
+import { findProgram, shortProgramName, type Program } from "@/lib/catalog";
+import { FOUNDER, METHOD_STEPS } from "@/lib/content";
+import { LANDING, priceLabel } from "@/lib/landing";
+import { signupHref, waLink } from "@/lib/site";
+import { ICONS } from "@/components/site/icons";
 import { Photo } from "@/components/site/photo";
-import { BUTTON, Container, PhraseCard, SectionHead, WhatsAppButton } from "@/components/site/ui";
-import { JsonLd, organizationJsonLd } from "@/components/site/json-ld";
-import { FounderSection } from "@/components/site/founder";
+import { BUTTON, Container, IconCard, WhatsAppButton } from "@/components/site/ui";
+import { JsonLd, organizationJsonLd, personJsonLd } from "@/components/site/json-ld";
+import { COACH_WA, FounderSection } from "@/components/site/founder";
+import { HeroVideo } from "@/components/site/hero-video";
+import { OrganizationLogos, TestimonialList } from "@/components/site/testimonials";
+import { cn } from "cn";
 
-export const metadata: Metadata = { alternates: { canonical: "/" } };
+/*
+ * Home page (owner spec LANDING_PAGE_REWRITE_SPEC.md, 2026-12-18): Ismaël at the centre, one free way in
+ * (the placement test) and one human one (WhatsApp). Owner decisions on top of the spec: the preloader
+ * stays, and the free diagnostic stays on the home page, just below the programmes.
+ * Variable content (prices, testimonials, logos, FAQ answers, video) lives in src/lib/landing.ts.
+ */
 
-const featured = PROGRAMS.find((p) => p.featured);
-const jobs = PROGRAMS.filter((p) => !p.featured);
-/** The carousel: MaelEnglish Essentials first (the basics), then the job programmes. */
-const carousel = featured ? [featured, ...jobs] : jobs;
+export const metadata: Metadata = {
+  title: { absolute: "MaelEnglish — Anglais professionnel avec Coach Ish, contrôleur aérien et formateur TEFL" },
+  description: "Parlez l'anglais de votre métier : réunions, rapports, entretiens. Programmes en ligne et coaching avec Ismaël Zerbo, contrôleur aérien certifié TEFL. Test de niveau gratuit.",
+  alternates: { canonical: "/" },
+};
 
 export default function HomePage() {
   return (
     <>
       <JsonLd data={organizationJsonLd()} />
+      <JsonLd data={personJsonLd()} />
       <Hero />
+      <Problem />
+      <FounderSection />
+      <Method />
       <Programmes />
+      <WhenLaunched feature="diagnostic">
+        <DiagnosticBand />
+      </WhenLaunched>
+      <Proofs />
+      <Pricing />
       <WhenLaunched feature="placement">
         <PlacementBand />
       </WhenLaunched>
-      <FounderSection />
-      <CoachingPremium />
-      <Method />
-      <Stats />
-      <Testimonials />
+      <Faq />
       <FinalCta />
     </>
   );
 }
 
-function Hero() {
+/** The main free action, in blue: the placement test once launched, else the sign-up form. */
+function TestButton({ className, where, label = "Tester mon niveau d'anglais" }: { className?: string; where: string; label?: string }) {
+  const cls = cn(BUTTON.blue, "hero-shine relative overflow-hidden text-lg font-bold", className);
   return (
-    <section className="relative overflow-hidden">
-      <div aria-hidden className="pointer-events-none absolute -top-48 -right-40 size-[34rem] bg-[radial-gradient(closest-side,var(--color-coral-soft),transparent)]" />
-      <div aria-hidden className="pointer-events-none absolute top-40 -left-48 size-[30rem] bg-[radial-gradient(closest-side,var(--color-brand-soft),transparent)]" />
-      <Container className="relative grid items-center gap-12 py-12 sm:py-16 lg:grid-cols-[1.15fr_1fr] lg:py-20">
-        <div className="hero-in">
-          {/* The slogan builds word by word, then a coral stroke draws under « Your Profession » (CSS only, off with reduced motion). */}
-          <h1 lang="en" aria-label="Speak the Language of Your Profession" className="hero-words text-4xl leading-[1.05] font-extrabold text-primary text-balance sm:text-5xl lg:text-6xl">
-            {["Speak", "the", "Language", "of"].map((w, i) => (
-              <span key={w} aria-hidden className="hero-word" style={{ "--i": i } as React.CSSProperties}>
-                {w}{" "}
+    <WhenLaunched
+      feature="placement"
+      fallback={
+        <Link href={signupHref()} className={cls} data-cta={`signup-${where}`}>
+          Demander mon inscription <ArrowRight className="size-5" aria-hidden />
+        </Link>
+      }
+    >
+      <Link href="/test-de-niveau" className={cn(cls, "group")} data-cta={`test-${where}`}>
+        <Gauge className="size-5 shrink-0" aria-hidden /> {label}
+        <ArrowRight className="size-5 shrink-0 transition group-hover:translate-x-1 motion-reduce:transition-none" aria-hidden />
+      </Link>
+    </WhenLaunched>
+  );
+}
+
+const HERO_FACTS = [
+  { icon: Users, text: "+100 professionnels formés" },
+  { icon: Building2, text: "ONG, secteur minier, aviation" },
+  { icon: BadgeCheck, text: "Coach certifié TEFL" },
+  { icon: Smartphone, text: "100 % en ligne, sur téléphone" },
+];
+
+/** The banner's scenes (owner request 2026-12-18): one profession each, its photo, where the phrase is said. */
+/** `photo` = public/images/hero/<photo>-{960,1600,2400}.webp + -1600.jpg (Pexels, free licence: health 6098054,
+ *  business 8123852, aviation 7276731, finance 5668845 — sharp versions for large / Retina screens). */
+const HERO_SCENES = [
+  { slug: "health", where: "Avec un patient", photo: "health", pos: "65% 15%" },
+  { slug: "business", where: "En réunion", photo: "business", pos: "40% center" },
+  { slug: "aviation", where: "En cabine", photo: "aviation", pos: "62% center" },
+  { slug: "finance", where: "Avec la direction", photo: "finance", pos: "62% 30%" },
+] as const;
+
+/**
+ * Section heading of the home page (redesign 2026-12-18): left-aligned, with a big outlined number.
+ * `dark` = on the navy background.
+ */
+function Head({ n, kicker, title, text, dark, id, className }: { n: string; kicker: string; title: React.ReactNode; text?: string; dark?: boolean; id?: string; className?: string }) {
+  return (
+    <div className={cn("reveal mb-10 flex items-start gap-4 sm:gap-6", className)}>
+      <span aria-hidden className={cn("mt-1 hidden font-heading text-7xl leading-[0.8] font-extrabold text-transparent sm:block lg:text-8xl", dark ? "[-webkit-text-stroke:1.5px_rgb(255_255_255/0.35)]" : "[-webkit-text-stroke:1.5px_rgb(54_79_171/0.45)]")}>
+        {n}
+      </span>
+      <div className="min-w-0 max-w-2xl">
+        <p className={cn("flex items-center gap-2 text-xs font-bold tracking-[0.14em] uppercase", dark ? "text-[#ffb4b4]" : "text-coral-dark")}>
+          <span aria-hidden className="h-0.5 w-6 rounded-full bg-coral" /> {kicker}
+        </p>
+        <h2 id={id} className={cn("mt-2 text-3xl leading-[1.05] font-extrabold text-balance sm:text-4xl lg:text-[2.75rem]", dark ? "text-white" : "text-brand-deep")}>
+          {title}
+        </h2>
+        {text && <p className={cn("mt-3 text-lg text-pretty", dark ? "text-white/75" : "text-muted-foreground")}>{text}</p>}
+      </div>
+    </div>
+  );
+}
+
+/*
+ * Banner (owner requests 2026-12-18): the scene photo takes the full width as the background, under a navy veil
+ * (darkest behind the text) so the white slogan stays readable. Four professions take turns (CSS only:
+ * `.hero-scenes` in globals.css, 24 s, 6 s a scene; reduced motion = the first one): photo + a dialogue box
+ * with a real phrase of the job. No founder photo (he has his own section), no « Anglais professionnel » label.
+ * The veils are inline styles so they never depend on a stylesheet rebuild.
+ */
+const VEIL_WIDE = "linear-gradient(to right, rgb(20 31 77 / 0.94) 0%, rgb(20 31 77 / 0.86) 30%, rgb(20 31 77 / 0.5) 58%, rgb(20 31 77 / 0.15) 100%)";
+const VEIL_TALL = "linear-gradient(to bottom, rgb(20 31 77 / 0.9) 0%, rgb(20 31 77 / 0.78) 45%, rgb(20 31 77 / 0.55) 70%, rgb(20 31 77 / 0.85) 100%)";
+const BOX_RIGHT = { right: "max(1rem, calc((100% - 72rem) / 2 + 1rem))" };
+
+function Hero() {
+  const scenes = HERO_SCENES.flatMap((sc) => {
+    const p = findProgram(sc.slug);
+    const ph = p?.phrases[0];
+    return p && ph ? [{ ...sc, p, ph }] : [];
+  });
+  return (
+    // Fills the first screen under the 72 px header (owner request: no empty band below the banner).
+    <section className="relative isolate flex flex-col overflow-clip bg-brand-deep" style={{ minHeight: "calc(100svh - 72px)" }}>
+      {/* The scenes: full-width photo + veil + dialogue box. */}
+      <div className="hero-scenes absolute inset-0 -z-10 grid">
+        {scenes.map((sc, i) => (
+          <div key={sc.slug} className="relative col-start-1 row-start-1 overflow-hidden" aria-hidden={i > 0 || undefined}>
+            <div className="absolute inset-0">
+              <SceneImage name={sc.photo} position={sc.pos} eager={i === 0} />
+            </div>
+            <div aria-hidden className="absolute inset-0 lg:hidden" style={{ background: VEIL_TALL }} />
+            <div aria-hidden className="absolute inset-0 hidden lg:block" style={{ background: VEIL_WIDE }} />
+            <div aria-hidden className="absolute inset-x-0 bottom-0 h-1/3" style={{ background: "linear-gradient(to top, rgb(20 31 77 / 0.55), transparent)" }} />
+            <Link
+              href={`/programmes/${sc.slug}`}
+              tabIndex={i > 0 ? -1 : undefined}
+              style={BOX_RIGHT}
+              className="hero-scene-box group absolute bottom-28 left-4 block sm:left-auto sm:w-[25rem] lg:bottom-24"
+            >
+              {/* A « suspended » card: layered shadows and a soft shadow on the ground below (owner request 2026-12-18). */}
+              <span aria-hidden className="absolute inset-x-8 -bottom-5 h-6 rounded-[50%]" style={{ background: "radial-gradient(closest-side, rgb(5 10 35 / 0.55), transparent)" }} />
+              <span className="relative block overflow-hidden rounded-3xl bg-white ring-1 ring-white/60 shadow-[0_1px_0_0_rgb(255_255_255/0.9)_inset,0_2px_4px_rgb(10_20_60/0.12),0_12px_24px_-6px_rgb(10_20_60/0.3),0_40px_80px_-20px_rgb(5_10_35/0.65)] transition-transform duration-300 group-hover:-translate-y-1 motion-reduce:transition-none">
+                <span className="flex items-center gap-2.5 border-b-4 border-coral bg-primary px-4 py-3 text-white">
+                  <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-white text-primary shadow-sm">
+                    <Icon name={sc.p.icon} />
+                  </span>
+                  <span lang="en" className="font-heading text-sm leading-tight font-extrabold">
+                    {sc.p.name}
+                  </span>
+                  <span className="ml-auto shrink-0 rounded-full bg-white px-2.5 py-0.5 text-[11px] font-bold text-coral-dark">{sc.where}</span>
+                </span>
+                <span className="block bg-white p-4 sm:p-5">
+                  <span className="relative block rounded-2xl rounded-tl-sm bg-brand-soft px-4 py-3">
+                    <span lang="en" className="block font-heading text-base leading-snug font-bold text-brand-deep sm:text-lg">
+                      “{sc.ph.en}”
+                    </span>
+                    <span className="mt-1 block text-[13px] leading-snug text-muted-foreground">{sc.ph.fr}</span>
+                  </span>
+                  <span className="mt-3 hidden text-[13px] leading-snug text-ink/75 sm:block">{sc.p.summary}</span>
+                  <span className="mt-3 inline-flex items-center gap-1.5 text-sm font-bold text-primary">
+                    Voir le programme
+                    <ArrowRight className="size-4 transition group-hover:translate-x-1 motion-reduce:transition-none" aria-hidden />
+                  </span>
+                </span>
               </span>
-            ))}
-            <span aria-hidden className="hero-profession relative inline-block text-coral">
+            </Link>
+          </div>
+        ))}
+      </div>
+
+      {/* The text, on the darkest part of the veil. Bottom padding on phones leaves room for the dialogue box. */}
+      <div className="relative flex flex-1 flex-col justify-center">
+      <Container className="relative pt-12 pb-64 sm:pt-16 sm:pb-72 lg:py-16">
+        <div className="hero-in max-w-xl text-white">
+          {/* The slogan builds word by word, then a coral stroke draws under « Your Profession ». */}
+          <h1 lang="en" aria-label="Speak the Language of Your Profession" className="hero-words text-[2.8rem] leading-[1] font-extrabold tracking-tight text-white [text-shadow:0_2px_24px_rgb(0_0_0/0.25)] sm:text-6xl lg:text-[4.6rem] lg:leading-[0.98]">
+            <span aria-hidden className="block">
+              {["Speak", "the"].map((w, i) => (
+                <span key={w} className="hero-word" style={{ "--i": i } as React.CSSProperties}>
+                  {w}{" "}
+                </span>
+              ))}
+            </span>
+            <span aria-hidden className="block">
+              {["Language", "of"].map((w, i) => (
+                <span key={w} className="hero-word" style={{ "--i": i + 2 } as React.CSSProperties}>
+                  {w}{" "}
+                </span>
+              ))}
+            </span>
+            <span aria-hidden className="hero-profession relative mt-1 inline-block whitespace-nowrap text-coral">
               {["Your", "Profession"].map((w, i) => (
                 <span key={w} className="hero-word" style={{ "--i": i + 4 } as React.CSSProperties}>
                   {w}
@@ -67,102 +214,334 @@ function Hero() {
               </svg>
             </span>
           </h1>
-          <p className="mt-5 max-w-xl text-lg text-muted-foreground text-pretty">
-            Réunions, e-mails, entretiens, clients : pratiquez l&apos;anglais des situations que vous vivez vraiment au travail,
-            avec un coach qui corrige chaque étape.
-          </p>
-          {/* The two ways in, side by side and the same width: the programmes, and the free diagnostic. */}
-          <div className="mt-8 grid max-w-xl gap-3 sm:grid-cols-2">
-            <a href="#programmes" className="group flex items-center gap-3 rounded-2xl border-2 border-primary bg-primary p-3 pr-4 text-white shadow-[0_4px_0_0_var(--color-brand-deep)] transition hover:brightness-110 active:translate-y-0.5 active:shadow-[0_1px_0_0_var(--color-brand-deep)]">
-              <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-white/15">
-                <LayoutGrid className="size-5" aria-hidden />
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block font-heading text-lg leading-tight font-extrabold">Nos programmes</span>
-                <span className="block text-sm text-white/85">Un anglais adapté à votre métier</span>
-              </span>
-              <ArrowDown className="size-5 shrink-0 transition group-hover:translate-y-0.5 motion-reduce:transition-none" aria-hidden />
-            </a>
-            <WhenLaunched feature="diagnostic">
-              <Link href="/diagnostic" className="group flex items-center gap-3 rounded-2xl border-2 border-coral bg-white p-3 pr-4 shadow-[0_4px_0_0_var(--color-coral)] transition hover:bg-coral-soft active:translate-y-0.5 active:shadow-[0_1px_0_0_var(--color-coral)]">
-                <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-coral-soft text-coral">
-                  <Stethoscope className="size-5" aria-hidden />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block font-heading text-lg leading-tight font-extrabold text-brand-deep">Diagnostic gratuit</span>
-                  <span className="block text-sm text-muted-foreground">Découvre ce qui freine ton anglais</span>
-                </span>
-                <ArrowRight className="size-5 shrink-0 text-coral transition group-hover:translate-x-0.5 motion-reduce:transition-none" aria-hidden />
-              </Link>
-            </WhenLaunched>
+          {/* One action, right under the slogan (owner requests 2026-12-18): the free test, no WhatsApp button here. */}
+          <div className="mt-9 grid w-full gap-2.5 sm:w-fit">
+            <TestButton where="hero" label="Découvrir mon niveau en anglais professionnel" className="h-auto min-h-14 px-4 py-3 text-base leading-tight ring-2 ring-white/40 sm:px-7 sm:text-lg" />
           </div>
-          {/* Key facts: 2 × 2. */}
-          <ul className="mt-6 grid max-w-md grid-cols-2 gap-x-6 gap-y-3 text-sm font-semibold text-ink/75">
-            <li className="flex items-center gap-1.5"><LayoutGrid className="size-4 shrink-0 text-primary" aria-hidden /> {PROGRAMS.length} programmes</li>
-            <li className="flex items-center gap-1.5"><Users className="size-4 shrink-0 text-primary" aria-hidden /> 40+ professionnels formés</li>
-            <li className="flex items-center gap-1.5"><BadgeCheck className="size-4 shrink-0 text-primary" aria-hidden /> Coach certifié TEFL</li>
-            <li className="flex items-center gap-1.5"><Laptop className="size-4 shrink-0 text-primary" aria-hidden /> 100 % en ligne</li>
+          {/* Which profession is showing: a bar fills under each one in turn. */}
+          <ol aria-hidden className="mt-10 grid max-w-md grid-cols-4 gap-2">
+            {scenes.map((sc, i) => (
+              <li key={sc.slug}>
+                <span className="block h-1 overflow-hidden rounded-full bg-white/25">
+                  <span className="hero-scene-bar block h-full origin-left rounded-full bg-coral" style={{ "--i": i } as React.CSSProperties} />
+                </span>
+                <span lang="en" className="mt-1.5 block text-[11px] font-bold tracking-wide text-white/85 uppercase">
+                  {shortProgramName(sc.p)}
+                </span>
+              </li>
+            ))}
+          </ol>
+        </div>
+        {LANDING.heroVideoUrl && (
+          <div className="mt-10 aspect-video max-w-xl overflow-hidden rounded-[2rem] border-4 border-white bg-[#070b1d]">
+            <HeroVideo url={LANDING.heroVideoUrl}>
+              <Photo name="team" alt="Des professionnels africains travaillent ensemble sur un dossier en réunion" sizes="(max-width: 767px) 92vw, 560px" position="80% center" />
+            </HeroVideo>
+          </div>
+        )}
+      </Container>
+      </div>
+      {/* Key facts: one line along the bottom of the banner, right below the profession bars (owner request
+          2026-12-18; two columns on phones). */}
+      <div className="relative border-t border-white/15" style={{ background: "rgb(20 31 77 / 0.55)" }}>
+        <Container>
+          <ul className="grid grid-cols-2 gap-x-4 gap-y-2 py-4 text-xs font-semibold text-white sm:text-[13px] lg:flex lg:items-center lg:justify-between lg:gap-6">
+            {HERO_FACTS.map((f, i) => (
+              <li key={f.text} className="hero-chip flex items-center gap-2 lg:whitespace-nowrap" style={{ "--i": i } as React.CSSProperties}>
+                <f.icon className="size-4 shrink-0 text-[#ffb4b4]" aria-hidden />
+                {f.text}
+              </li>
+            ))}
           </ul>
-        </div>
+        </Container>
+      </div>
+    </section>
+  );
+}
 
-        <div className="hero-photo relative mx-auto w-full max-w-md lg:max-w-none">
-          {/* hover: the frame lifts, the photo zooms slowly, the phrase card rises (motion-safe only) */}
-          <div className="group relative aspect-square overflow-hidden rounded-[2.5rem] border-4 border-white bg-[#070b1d] shadow-[0_30px_70px_-30px_rgb(20_31_77/0.6)] transition duration-500 ease-out hover:shadow-[0_40px_80px_-30px_rgb(20_31_77/0.7)] motion-safe:hover:-translate-y-1.5">
-            <Photo name="team" alt="Des professionnels africains travaillent ensemble sur un dossier en réunion" sizes="(max-width: 1023px) 90vw, 480px" position="80% center" eager className="transition duration-700 ease-out motion-safe:group-hover:scale-[1.06]" />
-            <PhraseCard role="En équipe" en="Could you walk me through this part?" fr="Pouvez-vous m’expliquer cette partie ?" className="absolute right-4 bottom-4 left-4 transition duration-500 ease-out sm:left-auto sm:max-w-xs motion-safe:group-hover:-translate-y-1.5" />
-          </div>
+/** A banner photo in three sizes (sharp on Retina screens, light on phones). The first one is preloaded. */
+function SceneImage({ name, position, eager }: { name: string; position: string; eager?: boolean }) {
+  const base = `/images/hero/${name}`;
+  const srcSet = `${base}-960.webp 960w, ${base}-1600.webp 1600w, ${base}-2400.webp 2400w`;
+  const sizes = "100vw";
+  if (eager) preload(`${base}-1600.webp`, { as: "image", fetchPriority: "high", imageSrcSet: srcSet, imageSizes: sizes, type: "image/webp" });
+  return (
+    <picture>
+      <source type="image/webp" srcSet={srcSet} sizes={sizes} />
+      <img src={`${base}-1600.jpg`} alt="" width={1600} height={1067} loading={eager ? "eager" : "lazy"} fetchPriority={eager ? "high" : undefined} decoding="async" className="size-full object-cover" style={{ objectPosition: position }} />
+    </picture>
+  );
+}
+
+function Icon({ name }: { name: Program["icon"] }) {
+  const I = ICONS[name];
+  return <I className="size-4" aria-hidden />;
+}
+
+function Problem() {
+  const cases = [
+    { icon: Video, title: "La visio avec le siège", text: "Vous comprenez presque tout, mais quand vient votre tour, les mots ne sortent pas." },
+    { icon: Presentation, title: "Le rapport au partenaire", text: "Vous écrivez correctement, mais présenter vos résultats à l’oral vous fait peur." },
+    { icon: Briefcase, title: "L’entretien décisif", text: "Embauche, bourse, visa : une seule chance, et vous voulez être prêt." },
+  ];
+  return (
+    <section aria-labelledby="probleme-title" className="bg-brand-soft/60 py-16 sm:py-24">
+      <Container className="grid gap-10 lg:grid-cols-[1.05fr_1fr] lg:gap-16">
+        <div className="lg:sticky lg:top-28 lg:self-start">
+          <Head n="01" kicker="Vous vous reconnaissez ?" id="probleme-title" title="Des années d’anglais. Et pourtant, au moment de parler…" className="mb-6" />
+          {/* Owner's text (2026-12-18). */}
+          <p className="reveal max-w-xl border-l-4 border-coral pl-5 text-lg leading-relaxed text-ink/80 text-pretty">
+            {fr("Vous avez pris des cours d'anglais. Vous connaissez la grammaire, vous avez du vocabulaire. Pourtant, quand il faut présenter un projet, répondre à un client ou suivre une réunion en anglais, les mots ne viennent pas. Le problème n'est pas votre niveau : on ne vous a jamais fait pratiquer l'anglais de votre métier.")}{" "}
+            <strong className="font-heading font-extrabold text-primary">C&apos;est exactement ce que nous faisons.</strong>
+          </p>
         </div>
+        {/* The three situations, stepped like a staircase on large screens. */}
+        <ul className="grid gap-5">
+          {cases.map((c, i) => (
+            <li key={c.title} className={cn("reveal flex", i === 1 && "lg:ml-10", i === 2 && "lg:ml-20")}>
+              <IconCard icon={<c.icon aria-hidden />} title={c.title} className="w-full">
+                <p>{c.text}</p>
+              </IconCard>
+            </li>
+          ))}
+        </ul>
       </Container>
     </section>
   );
 }
 
-function Programmes() {
+function Method() {
   return (
-    <section id="programmes" className="relative border-t border-primary/10 bg-gradient-to-b from-[#e1e7f8] via-[#e9eefb] to-brand-soft py-16 sm:py-20">
+    <section id="methode" className="scroll-mt-20 bg-brand-soft/60 py-16 sm:py-24">
       <Container>
-        <SectionHead
-          pill="Nos programmes"
+        <Head n="02" kicker="La méthode" title="Parler d'abord. La grammaire au service de la parole." />
+        {/* Two clearly distinct roles: the human coach corrects, the AI makes you practise. */}
+        <div className="reveal relative grid gap-4 sm:grid-cols-2 sm:gap-10">
+          <span aria-hidden className="absolute top-1/2 left-1/2 z-10 hidden size-12 -translate-x-1/2 -translate-y-[calc(50%+1.25rem)] items-center justify-center rounded-full border-2 border-coral bg-white font-heading text-2xl font-extrabold text-coral shadow-[0_4px_0_0_var(--color-coral)] sm:flex">
+            +
+          </span>
+          <IconCard
+            icon={<Photo name={FOUNDER.photo} alt="" sizes="40px" position="center 25%" />}
+            title={
+              <>
+                <span lang="en">Speaking Challenge</span> — corrigé par {FOUNDER.nickname}
+              </>
+            }
+            aside={
+              <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white px-2.5 py-0.5 text-xs font-extrabold text-coral-dark">
+                <UserRound className="size-3.5" aria-hidden /> Humain
+              </span>
+            }
+          >
+            <p className="text-sm">
+              À la fin de chaque unité, vous vous enregistrez dans une situation de votre métier. Ismaël écoute et vous répond personnellement, par écrit ou en message vocal.
+            </p>
+          </IconCard>
+          <IconCard
+            icon={<Image src="/images/team-ish-256.webp" alt="Team Ish, l’IA de conversation de MaelEnglish" width={40} height={40} className="size-full object-cover" />}
+            title={
+              <>
+                <span lang="en">Talk with Team Ish</span> — notre IA de conversation
+              </>
+            }
+            aside={
+              <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white px-2.5 py-0.5 text-xs font-extrabold text-primary">
+                <Sparkles className="size-3.5" aria-hidden /> IA · 24 h/24
+              </span>
+            }
+          >
+            <p className="text-sm">
+              Entre deux corrections, entraînez-vous quand vous voulez : Team Ish joue votre interlocuteur (client, partenaire, recruteur) à voix haute, puis vous donne un bilan de vos erreurs. Sans jugement, à toute heure.
+            </p>
+          </IconCard>
+          <p className="text-center font-heading text-xl font-bold text-brand-deep sm:col-span-2 sm:text-2xl">
+            L’IA vous fait pratiquer. <span className="text-coral-dark">Votre coach vous fait progresser.</span>
+          </p>
+        </div>
+        <ol className="relative mt-12 grid gap-5 md:grid-cols-3 md:gap-10 md:before:absolute md:before:inset-x-8 md:before:top-8 md:before:border-t-2 md:before:border-dashed md:before:border-primary/40">
+          {METHOD_STEPS.map((s, i) => (
+            <li key={s.title} className="reveal relative flex">
+              <IconCard icon={i + 1} title={s.title} className="w-full">
+                <p>{s.text}</p>
+              </IconCard>
+            </li>
+          ))}
+        </ol>
+      </Container>
+    </section>
+  );
+}
+
+function FeaturedCard({ p, badge, text, big }: { p: Program; badge: string | null; text: string; big?: boolean }) {
+  const Icon = ICONS[p.icon];
+  const rest = p.name.replace(/^MaelEnglish\s*/, "");
+  return (
+    <Link
+      href={`/programmes/${p.slug}`}
+      className={cn(
+        "group flex h-full flex-col overflow-hidden rounded-[2rem] border border-primary/15 bg-brand-soft shadow-[0_24px_60px_-30px_rgb(54_79_171/0.5)] transition duration-300 hover:-translate-y-1 hover:shadow-[0_32px_70px_-30px_rgb(54_79_171/0.55)] motion-reduce:transition-none motion-reduce:hover:translate-y-0",
+        !big && "sm:flex-row",
+      )}
+    >
+      <div className={cn("relative overflow-hidden bg-[#070b1d]", big ? "aspect-[16/10] lg:aspect-auto lg:min-h-72 lg:flex-1" : "aspect-[16/10] sm:aspect-auto sm:w-2/5 sm:shrink-0")}>
+        <div className="absolute inset-0">
+          <Photo name={p.photo} alt="" sizes={big ? "(max-width: 1023px) 90vw, 620px" : "(max-width: 639px) 90vw, 220px"} position={p.photoPos} className="transition duration-700 group-hover:scale-[1.04] motion-reduce:transition-none" />
+        </div>
+        {badge && <span className="absolute top-3 left-3 rounded-full border-2 border-coral bg-white px-3 py-1 text-xs font-extrabold text-coral-dark shadow">{badge}</span>}
+      </div>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex items-center gap-3 border-b-4 border-coral bg-primary px-4 py-3 text-white">
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-white text-primary">
+            <Icon className="size-5" aria-hidden />
+          </span>
+          <h3 className={cn("font-heading leading-tight font-extrabold", big ? "text-2xl" : "text-xl")}>
+            MaelEnglish <span className="text-[#ffd5d5]">{rest}</span>
+          </h3>
+        </div>
+        <div className={cn("flex flex-1 flex-col bg-brand-soft", big ? "p-6" : "p-5")}>
+          <p className={cn("flex-1 text-ink/80", !big && "text-[15px]")}>{text}</p>
+          <span className="mt-4 inline-flex items-center gap-1.5 font-bold text-primary">
+            Voir le programme <ArrowRight className="size-4 transition group-hover:translate-x-1 motion-reduce:transition-none" aria-hidden />
+          </span>
+        </div>
+      </div>
+    </Link>
+  );
+}
+
+function Programmes() {
+  const featured = LANDING.featured.map((f) => ({ ...f, p: findProgram(f.slug)! }));
+  const others = LANDING.otherSectors.map((s) => findProgram(s)!);
+  return (
+    <section id="programmes" className="relative scroll-mt-20 py-16 sm:py-24">
+      <Container>
+        <Head
+          n="03"
+          kicker="Nos programmes"
           title={
             <>
               L&apos;anglais de <span className="text-coral">votre métier</span>
             </>
           }
-          text="Choisissez le programme de votre secteur, ou commencez par les bases avec MaelEnglish Essentials."
+          text="Commencez par les bases ou allez directement à l'anglais de votre secteur."
         />
-        <div className="reveal">
-          <Carousel
-            label="Programmes"
-            prevLabel="Programmes précédents"
-            nextLabel="Programmes suivants"
-            autoPlay={4500}
-            heading={
-              <>
-                <p className="text-xs font-bold tracking-wide text-coral-dark uppercase">Les bases, puis l&apos;anglais de votre secteur</p>
-                <h3 className="mt-1 text-2xl font-extrabold text-brand-deep sm:text-3xl">
-                  {carousel.length} programmes{" "}
-                  <span className="text-muted-foreground">
-                    · Essentials + {jobs.length} métiers
-                  </span>
-                </h3>
-              </>
-            }
-          >
-            {carousel.map((p) => (
-              <ProgramCard key={p.slug} program={p} ribbon={p.featured ? "Pour commencer" : undefined} />
-            ))}
-          </Carousel>
+        {/* One large card and two stacked ones. */}
+        <div className="grid gap-6 lg:grid-cols-[1.15fr_1fr]">
+          {featured.map((f, i) => (
+            <div key={f.slug} className={cn("reveal", i === 0 && "lg:row-span-2")}>
+              <FeaturedCard p={f.p} badge={f.badge} text={f.text ?? f.p.summary} big={i === 0} />
+            </div>
+          ))}
         </div>
-
+        <div className="reveal mt-10 rounded-3xl border-2 border-dashed border-primary/25 bg-brand-soft/40 p-6 text-center">
+          <h3 className="font-heading text-lg font-extrabold text-brand-deep">Autres secteurs</h3>
+          <p className="mt-1 text-ink/75">Nous adaptons aussi le programme à votre secteur :</p>
+          <ul className="mt-4 flex flex-wrap justify-center gap-2">
+            {others.map((p) => {
+              const Icon = ICONS[p.icon];
+              return (
+                <li key={p.slug}>
+                  <Link href={`/programmes/${p.slug}`} lang="en" className="inline-flex items-center gap-1.5 rounded-full border-2 border-primary/15 bg-white px-3.5 py-1.5 text-sm font-bold text-brand-deep transition hover:border-primary hover:text-primary">
+                    <Icon className="size-4 text-primary" aria-hidden /> {shortProgramName(p)}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+          <p className="mt-4 text-sm text-muted-foreground">Programme adapté à votre secteur, construit avec vous lors du bilan de départ.</p>
+        </div>
       </Container>
     </section>
   );
 }
 
-/** The placement test (/test-de-niveau), after the programmes: find your level, then the right Essentials programme. */
+/** The free learning-path diagnostic, just below the programmes (owner decision 2026-12-18). */
+function DiagnosticBand() {
+  return (
+    <section aria-labelledby="diagnostic-title" className="pb-16 sm:pb-20">
+      <Container>
+        <Link href="/diagnostic" className="reveal group flex flex-col items-start gap-4 rounded-3xl border-2 border-coral bg-white p-6 shadow-[0_6px_0_0_var(--color-coral)] transition hover:bg-coral-soft/40 sm:flex-row sm:items-center sm:p-8">
+          <span className="flex size-14 shrink-0 items-center justify-center rounded-2xl bg-coral-soft text-coral">
+            <Stethoscope className="size-7" aria-hidden />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-xs font-bold tracking-wide text-coral-dark uppercase">Diagnostic gratuit</span>
+            <span id="diagnostic-title" className="mt-1 block font-heading text-2xl font-extrabold text-brand-deep">
+              {fr("Vous ne savez pas par où commencer ?")}
+            </span>
+            <span className="mt-1 block text-ink/75">{fr("Répondez à quelques questions sur votre parcours : découvrez ce qui freine votre anglais, et comment avancer.")}</span>
+          </span>
+          <span className="inline-flex shrink-0 items-center gap-1.5 font-heading text-lg font-extrabold text-coral-dark">
+            Faire mon diagnostic <ArrowRight className="size-5 transition group-hover:translate-x-1 motion-reduce:transition-none" aria-hidden />
+          </span>
+        </Link>
+      </Container>
+    </section>
+  );
+}
+
+function Proofs() {
+  return (
+    <section id="temoignages" className="relative overflow-clip bg-brand-deep py-16 sm:py-24">
+      <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(rgb(255_255_255/0.07)_1px,transparent_1px)] bg-[size:22px_22px]" />
+      <div aria-hidden className="pointer-events-none absolute -top-40 -right-32 size-[30rem] bg-[radial-gradient(closest-side,rgb(255_87_87/0.28),transparent)]" />
+      <Container className="relative">
+        <Head n="04" kicker="Témoignages" title="Ils parlent l'anglais de leur métier" dark />
+        <TestimonialList />
+        <OrganizationLogos />
+      </Container>
+    </section>
+  );
+}
+
+function Pricing() {
+  const formulas = [
+    { icon: Laptop, title: "Programme en ligne", text: "Leçons, exercices, Talk with Team Ish, Speaking Challenges corrigés par Coach Ish.", price: priceLabel(LANDING.prices.online), href: null, recommended: false },
+    { icon: Users, title: "Programme + coaching", text: "Le programme en ligne + séances individuelles régulières avec Ismaël.", price: priceLabel(LANDING.prices.onlineCoaching), href: null, recommended: true },
+    { icon: Crown, title: "Coaching premium", text: "Préparation intensive pour une échéance : entretien, présentation, négociation, examen.", price: LANDING.prices.premium ? priceLabel(LANDING.prices.premium) : "Sur devis", href: "/coaching", recommended: false },
+    { icon: Building2, title: "Organisations", text: "Formation d’équipes, suivi des progrès, rapport pour le service RH ou le bailleur.", price: "Sur devis", href: "/organisations", recommended: false },
+  ];
+  return (
+    <section id="tarifs" className="scroll-mt-20 py-16 sm:py-24">
+      <Container>
+        <Head n="05" kicker="Formules et tarifs" title="Choisissez votre formule" text="Chaque parcours commence par un bilan gratuit." />
+        <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+          {formulas.map((f) => (
+            <li key={f.title} className="reveal relative flex pt-3">
+              {f.recommended && <span className="absolute top-0 right-5 z-10 rounded-full border-2 border-coral bg-white px-3 py-0.5 text-xs font-extrabold text-coral-dark">Recommandé</span>}
+              <IconCard icon={<f.icon aria-hidden />} title={f.title} className={cn("w-full", f.recommended && "ring-4 ring-primary/25")}>
+              <p className="flex-1 text-sm">{f.text}</p>
+              <p className="mt-4 font-heading text-lg font-extrabold text-primary">{f.price}</p>
+              <div className="mt-4 grid gap-2">
+                <a
+                  href={waLink(`Bonjour ${FOUNDER.nickname}, je souhaite en savoir plus sur la formule « ${f.title} ».`)}
+                  target="_blank"
+                  rel="noopener"
+                  data-cta="whatsapp-pricing"
+                  className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border-2 border-primary/20 bg-white px-3 text-sm font-bold text-brand-deep transition hover:border-primary/40 hover:bg-brand-soft"
+                >
+                  En parler sur WhatsApp
+                </a>
+                {f.href && (
+                  <Link href={f.href} className="text-center text-sm font-semibold text-primary hover:underline">
+                    En savoir plus
+                  </Link>
+                )}
+              </div>
+              </IconCard>
+            </li>
+          ))}
+        </ul>
+        {LANDING.paymentNote && <p className="mt-6 text-center text-sm text-muted-foreground">{LANDING.paymentNote}</p>}
+      </Container>
+    </section>
+  );
+}
+
+/** The placement test (/test-de-niveau). */
 function PlacementBand() {
   return (
-    <section aria-labelledby="test-niveau-title" className="bg-brand-soft pb-16 sm:pb-20">
+    <section aria-labelledby="test-niveau-title" className="pb-16 sm:pb-20">
       <Container>
         <div className="reveal relative grid items-center gap-8 overflow-clip rounded-[2rem] bg-brand-deep p-6 text-white shadow-[0_30px_70px_-30px_rgb(20_31_77/0.6)] sm:p-10 lg:grid-cols-[1.3fr_1fr]">
           <div aria-hidden className="pointer-events-none absolute -top-32 -right-24 size-80 bg-[radial-gradient(closest-side,rgb(255_87_87/0.35),transparent)]" />
@@ -172,11 +551,11 @@ function PlacementBand() {
               {fr("Quel est votre niveau d'anglais")} <span className="text-coral">professionnel</span> ?
             </h2>
             <p className="max-w-xl text-white/80 text-pretty">
-              {fr("Grammaire, vocabulaire, écoute et prononciation : découvrez votre niveau (A1 à C1) et le programme MaelEnglish Essentials fait pour vous. En Premium : une conversation avec Team Ish et votre feuille de route sur 3 mois.")}
+              {fr("Grammaire, vocabulaire, écoute et prononciation : découvrez votre niveau (A1 à C1) et le programme MaelEnglish Essentials fait pour vous. En Premium : une conversation avec Team Ish, notre IA, et votre feuille de route sur 3 mois.")}
             </p>
             <div className="flex flex-wrap gap-3 pt-1">
-              <Link href="/test-de-niveau" className="group inline-flex h-14 items-center gap-2 rounded-2xl bg-white px-6 font-heading text-lg font-extrabold text-brand-deep shadow-[0_6px_0_0_rgb(0_0_0/0.25)] transition hover:bg-brand-soft active:translate-y-1 active:shadow-none">
-                Passer le test gratuit <ArrowRight className="size-5 transition group-hover:translate-x-0.5 motion-reduce:transition-none" aria-hidden />
+              <Link href="/test-de-niveau" data-cta="test-band" className="group inline-flex h-14 items-center gap-2 rounded-2xl bg-white px-6 font-heading text-lg font-extrabold text-brand-deep shadow-[0_6px_0_0_rgb(0_0_0/0.25)] transition hover:bg-brand-soft active:translate-y-1 active:shadow-none">
+                Tester mon niveau gratuitement <ArrowRight className="size-5 transition group-hover:translate-x-0.5 motion-reduce:transition-none" aria-hidden />
               </Link>
             </div>
           </div>
@@ -203,202 +582,36 @@ function PlacementBand() {
   );
 }
 
-/** MaelEnglish Coaching: the premium product — one-on-one classes for a specific goal (not a course). */
-function CoachingPremium() {
+function Faq() {
+  const items = LANDING.faq.filter((f): f is typeof f & { a: string } => !!f.a);
+  if (!items.length) return null;
   return (
-    <section className="py-16 sm:py-20" aria-labelledby="coaching-title">
-      <Container>
-        <div className="reveal relative overflow-hidden rounded-[2.5rem] bg-brand-deep p-7 text-white sm:p-12">
-          <div aria-hidden className="pointer-events-none absolute -top-24 -left-24 size-80 bg-[radial-gradient(closest-side,color-mix(in_srgb,var(--color-primary)_55%,transparent),transparent)]" />
-          <div className="relative grid gap-10 lg:grid-cols-[1fr_1.15fr] lg:items-center">
-            <div>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/12 px-3 py-1 text-xs font-bold tracking-wide uppercase">
-                <Crown className="size-3.5 text-coral" aria-hidden /> MaelEnglish Coaching · Premium
-              </span>
-              <h2 id="coaching-title" className="mt-4 text-3xl font-extrabold text-balance sm:text-4xl">
-                Un objectif précis ? <span className="text-coral">Un coach rien que pour vous.</span>
-              </h2>
-              <p className="mt-4 text-white/80">
-                Des cours individuels, en direct avec votre coach, entièrement consacrés à votre échéance. Chaque séance prépare
-                votre jour J.
-              </p>
-              <div className="mt-7 flex flex-wrap gap-3">
-                <Link href="/coaching" className={BUTTON.coral}>
-                  Découvrir le coaching <ArrowRight className="size-4" aria-hidden />
-                </Link>
-              </div>
-            </div>
-            <ul className="grid gap-3 sm:grid-cols-2">
-              {COACHING.goals.map((g) => {
-                const Icon = GOAL_ICONS[g.icon];
-                return (
-                  <li key={g.title} className="rounded-2xl bg-white/8 p-4 ring-1 ring-white/12">
-                    <Icon className="size-6 text-coral" aria-hidden />
-                    <h3 className="mt-2 font-heading text-lg font-extrabold">{g.title}</h3>
-                    <p className="mt-1 text-sm text-white/75">{g.text}</p>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
+    <section id="faq" className="scroll-mt-20 bg-brand-soft/60 py-16 sm:py-20">
+      <Container className="grid gap-8 lg:grid-cols-[0.9fr_1.1fr] lg:gap-14">
+        <div className="lg:sticky lg:top-28 lg:self-start">
+          <Head n="06" kicker="Questions fréquentes" title="Tout ce qu’il faut savoir" className="mb-6" />
+          <WhatsAppButton href={COACH_WA} variant="outline" cta="whatsapp-faq" className="reveal">
+            Écrivez-moi sur WhatsApp
+          </WhatsAppButton>
         </div>
-      </Container>
-    </section>
-  );
-}
-
-function Method() {
-  return (
-    <section id="methode" className="bg-brand-soft/60 py-16 sm:py-20">
-      <Container>
-        <SectionHead pill="Comment ça marche" title="Parler d'abord, la grammaire au service de la parole" className="mb-6" />
-        {/* The two speaking features that set MaelEnglish apart. */}
-        <div className="reveal mx-auto mb-10 grid max-w-4xl gap-3 sm:grid-cols-2">
-          <p className="sm:col-span-2 text-center text-lg text-ink/80 text-pretty">
-            Avec MaelEnglish, l&apos;essentiel est de <strong className="text-brand-deep">parler</strong>. Deux rendez-vous vous font pratiquer à voix haute :
-          </p>
-          <div className="flex items-start gap-3 rounded-2xl border-2 border-coral bg-white p-4 shadow-[0_4px_0_0_var(--color-coral)]">
-            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-coral-soft text-coral">
-              <Mic className="size-5" aria-hidden />
-            </span>
-            <span>
-              <span lang="en" className="block font-heading text-lg font-extrabold text-brand-deep">
-                Speaking Challenge
-              </span>
-              <span className="block text-sm text-ink/75">À la fin de chaque unité, vous vous enregistrez dans une situation de votre métier. Votre coach vous répond, par écrit ou en message vocal.</span>
-            </span>
-          </div>
-          <div className="flex items-start gap-3 rounded-2xl border-2 border-primary bg-white p-4 shadow-[0_4px_0_0_var(--color-primary)]">
-            {/* eslint-disable-next-line @next/next/no-img-element -- pre-sized portrait */}
-            <img src="/images/coach-ish-256.webp" alt="" width={40} height={40} className="size-10 shrink-0 rounded-xl object-cover" />
-            <span>
-              <span lang="en" className="block font-heading text-lg font-extrabold">
-                <span className="text-coral-dark">Talk with</span> <span className="text-primary">Team Ish</span>
-              </span>
-              <span className="block text-sm text-ink/75">Une vraie conversation à voix haute avec une IA qui joue votre interlocuteur (recruteur, client, collègue…), puis un bilan avec vos corrections.</span>
-            </span>
-          </div>
-        </div>
-        <ol className="grid gap-5 md:grid-cols-3">
-          {METHOD_STEPS.map((s, i) => (
-            <li key={s.title} className="reveal relative rounded-3xl border-2 border-border bg-card p-6">
-              <span className="mb-4 flex size-11 items-center justify-center rounded-2xl border-2 border-coral bg-white font-heading text-xl font-extrabold text-coral shadow-[0_4px_0_0_var(--color-coral)]">
-                {i + 1}
-              </span>
-              <h3 className="text-lg font-extrabold text-brand-deep">{s.title}</h3>
-              <p className="mt-1.5 text-muted-foreground">{s.text}</p>
-            </li>
-          ))}
-        </ol>
-      </Container>
-    </section>
-  );
-}
-
-function Stats() {
-  return (
-    <section aria-label="MaelEnglish en chiffres" className="bg-brand-deep py-12 text-white">
-      <Container>
-        <dl className="grid grid-cols-2 gap-8 text-center sm:grid-cols-3 [&>div:last-child:nth-child(odd)]:col-span-2 sm:[&>div:last-child:nth-child(odd)]:col-span-1">
-          {STATS.map((s) => (
-            <div key={s.label} className="reveal flex flex-col">
-              <dt className="order-2 mt-1 text-sm text-white/70">{s.label}</dt>
-              <dd className="font-heading text-4xl font-extrabold sm:text-5xl">
-                {s.value}
-                <span className="text-coral">{s.suffix}</span>
-              </dd>
-            </div>
-          ))}
-        </dl>
-      </Container>
-    </section>
-  );
-}
-
-/** « Coach Ish » and « Shadowing » stand out in the testimonials (the two things learners name most). */
-function Highlight({ text }: { text: string }) {
-  return (
-    <>
-      {text.split(/(Coach Ish|Shadowing)/g).map((part, i) =>
-        part === "Coach Ish" || part === "Shadowing" ? (
-          <strong key={i} className="font-semibold text-primary">
-            {part}
-          </strong>
-        ) : (
-          part
-        ),
-      )}
-    </>
-  );
-}
-
-// Brand rule: no solid red backgrounds — blue gradients, or white with a red ring.
-const AVATAR_TONES = ["bg-gradient-to-br from-primary to-brand-deep text-white", "border-2 border-coral bg-white text-coral-dark", "bg-gradient-to-br from-brand-deep to-primary text-white"];
-
-function Testimonials() {
-  // What learners name, counted from their own words (no invented figure).
-  const cited = (w: string) => TESTIMONIALS.filter((t) => t.text.includes(w)).length;
-  const themes = [
-    { icon: Mic, label: "Conversations avec Coach Ish", n: cited("Coach Ish") },
-    { icon: Headphones, label: "Shadowing pour la prononciation", n: cited("Shadowing") },
-  ].filter((x) => x.n > 0);
-  return (
-    <section id="temoignages" className="py-16 sm:py-20">
-      <Container>
-        <SectionHead pill="Ils parlent l'anglais de leur métier" title="Ce que disent nos apprenants" text="Des professionnels et des étudiants d'Afrique de l'Ouest, d'Afrique centrale et d'ailleurs racontent leur pratique sur MaelEnglish." />
-        <ul className="reveal mb-8 flex flex-wrap justify-center gap-2.5">
-          {themes.map((x) => (
-            <li key={x.label} className="flex items-center gap-2.5 rounded-full border-2 border-primary/15 bg-white py-1.5 pr-4 pl-1.5 text-sm text-brand-deep shadow-[0_1px_2px_rgb(20_31_77/0.06)]">
-              <span className="flex size-8 items-center justify-center rounded-full bg-brand-soft text-primary">
-                <x.icon className="size-4" aria-hidden />
-              </span>
-              <span>
-                <strong className="font-heading text-base">{x.label}</strong>
-                <span className="block text-muted-foreground sm:inline"><span className="hidden sm:inline"> · </span>cité par {x.n} apprenant{x.n > 1 ? "s" : ""} sur {TESTIMONIALS.length}</span>
-              </span>
-            </li>
-          ))}
-        </ul>
-        {/* Carousel (swipe on phones, arrows on desktop). No .reveal inside: it would follow the horizontal scroller. */}
-        <Carousel label="Témoignages" prevLabel="Témoignages précédents" nextLabel="Témoignages suivants">
-          {TESTIMONIALS.map((t, i) => (
-            <figure key={t.name} className="relative flex w-full flex-col overflow-clip rounded-3xl border-2 border-border bg-card shadow-[0_1px_2px_rgb(20_31_77/0.05),0_18px_36px_-24px_rgb(20_31_77/0.35)]">
-              <span aria-hidden className="h-1.5 bg-gradient-to-r from-primary via-primary to-coral" />
-              <div className="flex flex-1 flex-col p-6">
-                <div className="mb-4 flex flex-wrap items-center gap-2 text-xs font-bold">
-                  {t.program ? (
-                    <Link href={t.program === "coaching" ? "/coaching" : `/programmes/${t.program}`} className="rounded-full bg-brand-soft px-3 py-1 text-primary hover:bg-primary hover:text-white">
-                      {t.programLabel}
-                    </Link>
-                  ) : (
-                    <span className="rounded-full bg-brand-soft px-3 py-1 text-primary">{t.programLabel}</span>
-                  )}
-                </div>
-                <Quote className="mb-2 size-8 shrink-0 fill-coral/15 text-coral" aria-hidden />
-                <blockquote className="flex flex-1 flex-col gap-3">
-                  <p className="font-heading text-xl leading-snug font-extrabold text-balance text-brand-deep">« {t.headline} »</p>
-                  <p className="text-[15px] leading-relaxed text-ink/75">
-                    <Highlight text={t.text} />
-                  </p>
-                </blockquote>
-                <figcaption className="mt-6 flex items-center gap-3 border-t border-border pt-4">
-                  <span className={`flex size-11 shrink-0 items-center justify-center rounded-full ${AVATAR_TONES[i % AVATAR_TONES.length]} font-heading text-lg font-bold`} aria-hidden>
-                    {t.name.charAt(0)}
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block font-bold text-brand-deep">{t.name}</span>
-                    <span className="block text-sm text-muted-foreground">
-                      {t.role} ·{" "}
-                      <span className="whitespace-nowrap">
-                        <span aria-hidden>{t.flag}</span> {t.country}
-                      </span>
-                    </span>
-                  </span>
-                </figcaption>
+        <div className="grid content-start gap-3">
+          {items.map((f, i) => (
+            <details key={f.q} open={i === 0} className="group rounded-2xl border-2 border-border bg-card open:border-primary/30">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-3 p-5 font-bold text-brand-deep [&::-webkit-details-marker]:hidden">
+                {f.q}
+                <ChevronDown className="size-5 shrink-0 text-primary transition group-open:rotate-180" aria-hidden />
+              </summary>
+              <div className="px-5 pb-5 text-muted-foreground">
+                <p>{f.a}</p>
+                {f.link && (
+                  <Link href={f.link.href} className="mt-2 inline-flex items-center gap-1 font-semibold text-primary hover:underline">
+                    {f.link.label} <ArrowRight className="size-4" aria-hidden />
+                  </Link>
+                )}
               </div>
-            </figure>
+            </details>
           ))}
-        </Carousel>
+        </div>
       </Container>
     </section>
   );
@@ -406,26 +619,30 @@ function Testimonials() {
 
 function FinalCta() {
   return (
-    <section className="pb-16 sm:pb-20">
+    <section className="py-16 sm:py-20">
       <Container>
         <div className="reveal relative overflow-hidden rounded-[2.5rem] bg-brand-deep p-8 text-white sm:p-12">
           <div aria-hidden className="pointer-events-none absolute -top-24 -right-24 size-80 bg-[radial-gradient(closest-side,color-mix(in_srgb,var(--color-primary)_50%,transparent),transparent)]" />
+          <p lang="en" aria-hidden className="pointer-events-none absolute -bottom-5 left-6 font-heading text-[5.5rem] leading-none font-extrabold whitespace-nowrap text-transparent [-webkit-text-stroke:1.5px_rgb(255_255_255/0.12)] sm:text-[8rem]">
+            Your Profession
+          </p>
           <div className="relative grid items-center gap-8 lg:grid-cols-[1.4fr_1fr]">
             <div>
-              <Image src="/images/maelenglish-logo-light.webp" alt="" width={800} height={259} className="mb-5 h-auto w-44" />
-              <h2 className="text-3xl font-extrabold text-balance">Prêt à parler l&apos;anglais de votre métier ?</h2>
+              <h2 className="text-3xl leading-[1.05] font-extrabold text-balance sm:text-5xl">Prêt à parler l&apos;anglais de votre métier ?</h2>
               <p className="mt-3 text-white/80">
-                Inscrivez-vous en quelques minutes : indiquez votre métier, votre niveau et vos disponibilités. Nous vous
-                recontactons sur WhatsApp pour vous orienter vers le bon programme, ou vers MaelEnglish Essentials pour bien
-                démarrer.
+                Commencez par le test gratuit, ou écrivez-moi directement : je vous réponds personnellement sur WhatsApp.
+              </p>
+              <p className="mt-4 flex items-center gap-3 font-heading font-bold">
+                <span className="size-10 overflow-hidden rounded-full ring-2 ring-coral">
+                  <Photo name={FOUNDER.photo} alt="" sizes="40px" position="center 25%" />
+                </span>
+                — {FOUNDER.firstName}
               </p>
             </div>
-            <div className="flex flex-col gap-3 sm:flex-row lg:flex-col">
-              <Link href={signupHref()} className={BUTTON.coral}>
-                <UserPlus className="size-5" aria-hidden /> S&apos;inscrire
-              </Link>
-              <WhatsAppButton href={whatsappLink()} variant="ghost">
-                Une question ? Écrire sur WhatsApp
+            <div className="flex flex-col gap-3">
+              <TestButton where="final" className="h-auto min-h-12 py-2.5 leading-tight" />
+              <WhatsAppButton href={COACH_WA} variant="ghost" cta="whatsapp-final">
+                Écrire à {FOUNDER.nickname} sur WhatsApp
               </WhatsAppButton>
             </div>
           </div>

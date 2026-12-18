@@ -26,6 +26,21 @@ export function organizationJsonLd() {
   return { "@context": "https://schema.org", ...org };
 }
 
+/** Ismaël Zerbo, the face of the brand (spec §7: Organization + Person). */
+export function personJsonLd() {
+  return {
+    "@context": "https://schema.org",
+    "@type": "Person",
+    name: FOUNDER.name,
+    alternateName: FOUNDER.nickname,
+    jobTitle: "Contrôleur aérien et formateur d’anglais certifié TEFL",
+    image: `${SITE_URL}/images/photos/${FOUNDER.photo}-1280.jpg`,
+    url: `${SITE_URL}/#votre-coach`,
+    worksFor: { "@type": "EducationalOrganization", name: SITE_NAME, url: SITE_URL },
+    knowsLanguage: ["fr", "en"],
+  };
+}
+
 export function courseJsonLd(p: Program) {
   return {
     "@context": "https://schema.org",
