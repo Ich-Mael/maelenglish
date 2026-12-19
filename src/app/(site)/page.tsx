@@ -1,9 +1,8 @@
 import type { Metadata } from "next";
-import Image from "next/image";
 import Link from "next/link";
 import { preload } from "react-dom";
 import { WhenLaunched } from "@/components/features/feature-gate";
-import { ArrowRight, BadgeCheck, Briefcase, Building2, ChevronDown, Clock, Crown, Gauge, Headphones, Laptop, Presentation, Smartphone, Sparkles, Stethoscope, UserRound, Users, Video } from "lucide-react";
+import { ArrowRight, BadgeCheck, Briefcase, Building2, ChevronDown, Clock, Crown, Gauge, Headphones, Laptop, MessagesSquare, Mic, Plus, Presentation, Smartphone, Sparkles, Stethoscope, UserRound, Users, Video } from "lucide-react";
 import { fr } from "@/lib/diagnostic/questions";
 import { findProgram, shortProgramName, type Program } from "@/lib/catalog";
 import { FOUNDER, METHOD_STEPS } from "@/lib/content";
@@ -76,20 +75,23 @@ function TestButton({ className, where, label = "Tester mon niveau d'anglais" }:
 }
 
 const HERO_FACTS = [
-  { icon: Users, text: "+100 professionnels formés" },
+  { icon: Users, text: "+100 professionnels à l’aise en anglais" },
   { icon: Building2, text: "ONG, secteur minier, aviation" },
   { icon: BadgeCheck, text: "Coach certifié TEFL" },
   { icon: Smartphone, text: "100 % en ligne, sur téléphone" },
 ];
 
 /** The banner's scenes (owner request 2026-12-18): one profession each, its photo, where the phrase is said. */
-/** `photo` = public/images/hero/<photo>-{960,1600,2400}.webp + -1600.jpg (Pexels, free licence: health 6098054,
- *  business 8123852, aviation 7276731, finance 5668845 — sharp versions for large / Retina screens). */
+/** `photo` = public/images/hero/<photo>-{960,1600,2400}.webp + -1600.jpg, made with sharp from Pexels originals (free
+ *  licence; owner choices 2026-12-18): health 19131214 and finance 6693667 (both mirrored so the person stands on the
+ *  right, away from the text), business 9301156, aviation 3140204, logistics 14020705. 5 scenes × 6 s = 30 s
+ *  (`.hero-scenes` in globals.css: change the timings there if the number of scenes changes). */
 const HERO_SCENES = [
-  { slug: "health", where: "Avec un patient", photo: "health", pos: "65% 15%" },
-  { slug: "business", where: "En réunion", photo: "business", pos: "40% center" },
-  { slug: "aviation", where: "En cabine", photo: "aviation", pos: "62% center" },
-  { slug: "finance", where: "Avec la direction", photo: "finance", pos: "62% 30%" },
+  { slug: "health", where: "Avec un patient", photo: "health", pos: "70% 20%" },
+  { slug: "business", where: "En réunion", photo: "business", pos: "65% center" },
+  { slug: "aviation", where: "En cabine", photo: "aviation", pos: "center 45%" },
+  { slug: "finance", where: "Avec la direction", photo: "finance", pos: "70% 40%" },
+  { slug: "logistics", where: "À la douane", photo: "logistics", pos: "center 60%" },
 ] as const;
 
 /**
@@ -124,7 +126,6 @@ function Head({ n, kicker, title, text, dark, id, className }: { n: string; kick
  */
 const VEIL_WIDE = "linear-gradient(to right, rgb(20 31 77 / 0.94) 0%, rgb(20 31 77 / 0.86) 30%, rgb(20 31 77 / 0.5) 58%, rgb(20 31 77 / 0.15) 100%)";
 const VEIL_TALL = "linear-gradient(to bottom, rgb(20 31 77 / 0.9) 0%, rgb(20 31 77 / 0.78) 45%, rgb(20 31 77 / 0.55) 70%, rgb(20 31 77 / 0.85) 100%)";
-const BOX_RIGHT = { right: "max(1rem, calc((100% - 72rem) / 2 + 1rem))" };
 
 function Hero() {
   const scenes = HERO_SCENES.flatMap((sc) => {
@@ -138,56 +139,23 @@ function Hero() {
       {/* The scenes: full-width photo + veil + dialogue box. */}
       <div className="hero-scenes absolute inset-0 -z-10 grid">
         {scenes.map((sc, i) => (
-          <div key={sc.slug} className="relative col-start-1 row-start-1 overflow-hidden" aria-hidden={i > 0 || undefined}>
+          <div key={sc.slug} className="relative col-start-1 row-start-1 overflow-hidden" aria-hidden={i > 0 || undefined} style={{ "--d": i * 6 - 1 } as React.CSSProperties}>
             <div className="absolute inset-0">
               <SceneImage name={sc.photo} position={sc.pos} eager={i === 0} />
             </div>
             <div aria-hidden className="absolute inset-0 lg:hidden" style={{ background: VEIL_TALL }} />
             <div aria-hidden className="absolute inset-0 hidden lg:block" style={{ background: VEIL_WIDE }} />
             <div aria-hidden className="absolute inset-x-0 bottom-0 h-1/3" style={{ background: "linear-gradient(to top, rgb(20 31 77 / 0.55), transparent)" }} />
-            <Link
-              href={`/programmes/${sc.slug}`}
-              tabIndex={i > 0 ? -1 : undefined}
-              style={BOX_RIGHT}
-              className="hero-scene-box group absolute bottom-28 left-4 block sm:left-auto sm:w-[25rem] lg:bottom-24"
-            >
-              {/* A « suspended » card: layered shadows and a soft shadow on the ground below (owner request 2026-12-18). */}
-              <span aria-hidden className="absolute inset-x-8 -bottom-5 h-6 rounded-[50%]" style={{ background: "radial-gradient(closest-side, rgb(5 10 35 / 0.55), transparent)" }} />
-              <span className="relative block overflow-hidden rounded-3xl bg-white ring-1 ring-white/60 shadow-[0_1px_0_0_rgb(255_255_255/0.9)_inset,0_2px_4px_rgb(10_20_60/0.12),0_12px_24px_-6px_rgb(10_20_60/0.3),0_40px_80px_-20px_rgb(5_10_35/0.65)] transition-transform duration-300 group-hover:-translate-y-1 motion-reduce:transition-none">
-                <span className="flex items-center gap-2.5 border-b-4 border-coral bg-primary px-4 py-3 text-white">
-                  <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-white text-primary shadow-sm">
-                    <Icon name={sc.p.icon} />
-                  </span>
-                  <span lang="en" className="font-heading text-sm leading-tight font-extrabold">
-                    {sc.p.name}
-                  </span>
-                  <span className="ml-auto shrink-0 rounded-full bg-white px-2.5 py-0.5 text-[11px] font-bold text-coral-dark">{sc.where}</span>
-                </span>
-                <span className="block bg-white p-4 sm:p-5">
-                  <span className="relative block rounded-2xl rounded-tl-sm bg-brand-soft px-4 py-3">
-                    <span lang="en" className="block font-heading text-base leading-snug font-bold text-brand-deep sm:text-lg">
-                      “{sc.ph.en}”
-                    </span>
-                    <span className="mt-1 block text-[13px] leading-snug text-muted-foreground">{sc.ph.fr}</span>
-                  </span>
-                  <span className="mt-3 hidden text-[13px] leading-snug text-ink/75 sm:block">{sc.p.summary}</span>
-                  <span className="mt-3 inline-flex items-center gap-1.5 text-sm font-bold text-primary">
-                    Voir le programme
-                    <ArrowRight className="size-4 transition group-hover:translate-x-1 motion-reduce:transition-none" aria-hidden />
-                  </span>
-                </span>
-              </span>
-            </Link>
           </div>
         ))}
       </div>
 
       {/* The text, on the darkest part of the veil. Bottom padding on phones leaves room for the dialogue box. */}
       <div className="relative flex flex-1 flex-col justify-center">
-      <Container className="relative pt-12 pb-64 sm:pt-16 sm:pb-72 lg:py-16">
-        <div className="hero-in max-w-xl text-white">
+      <Container className="relative grid items-center gap-x-10 pt-12 pb-14 sm:pt-16 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_25rem] lg:pt-16 lg:pb-8">
+        <div className="hero-in max-w-xl text-white lg:flex lg:flex-col lg:self-stretch">
           {/* The slogan builds word by word, then a coral stroke draws under « Your Profession ». */}
-          <h1 lang="en" aria-label="Speak the Language of Your Profession" className="hero-words text-[2.8rem] leading-[1] font-extrabold tracking-tight text-white [text-shadow:0_2px_24px_rgb(0_0_0/0.25)] sm:text-6xl lg:text-[4.6rem] lg:leading-[0.98]">
+          <h1 lang="en" aria-label="Speak the Language of Your Profession" className="hero-words lg:my-auto text-[2.8rem] leading-[1] font-extrabold tracking-tight text-white [text-shadow:0_2px_24px_rgb(0_0_0/0.25)] sm:text-6xl lg:text-[4.6rem] lg:leading-[0.98]">
             <span aria-hidden className="block">
               {["Speak", "the"].map((w, i) => (
                 <span key={w} className="hero-word" style={{ "--i": i } as React.CSSProperties}>
@@ -219,7 +187,7 @@ function Hero() {
             <TestButton where="hero" label="Découvrir mon niveau en anglais professionnel" className="h-auto min-h-14 px-4 py-3 text-base leading-tight ring-2 ring-white/40 sm:px-7 sm:text-lg" />
           </div>
           {/* Which profession is showing: a bar fills under each one in turn. */}
-          <ol aria-hidden className="mt-10 grid max-w-md grid-cols-4 gap-2">
+          <ol aria-hidden className="mt-10 grid max-w-lg grid-cols-5 gap-2">
             {scenes.map((sc, i) => (
               <li key={sc.slug}>
                 <span className="block h-1 overflow-hidden rounded-full bg-white/25">
@@ -232,6 +200,47 @@ function Hero() {
             ))}
           </ol>
         </div>
+          {/* The scene cards, at the bottom right of the banner (owner request 2026-12-18); one per scene, in turn,
+              in step with the photos (`.hero-cards` in globals.css). Below the text on phones. */}
+          <div className="hero-cards mt-12 grid w-full max-w-[25rem] lg:mt-0 lg:self-end lg:justify-self-end">
+            {scenes.map((sc, i) => (
+            <Link
+              key={sc.slug}
+              href={`/programmes/${sc.slug}`}
+              tabIndex={i > 0 ? -1 : undefined}
+              aria-hidden={i > 0 || undefined}
+              style={{ "--d": i * 6 - 1 } as React.CSSProperties}
+              className="hero-card group relative col-start-1 row-start-1 block"
+            >
+              {/* A « suspended » card: layered shadows and a soft shadow on the ground below (owner request 2026-12-18). */}
+              <span aria-hidden className="absolute inset-x-8 -bottom-5 h-6 rounded-[50%]" style={{ background: "radial-gradient(closest-side, rgb(5 10 35 / 0.55), transparent)" }} />
+              <span className="relative block overflow-hidden rounded-3xl bg-white ring-1 ring-white/60 shadow-[0_1px_0_0_rgb(255_255_255/0.9)_inset,0_2px_4px_rgb(10_20_60/0.12),0_12px_24px_-6px_rgb(10_20_60/0.3),0_40px_80px_-20px_rgb(5_10_35/0.65)] transition-transform duration-300 group-hover:-translate-y-1 motion-reduce:transition-none">
+                <span className="flex items-center gap-2.5 border-b-4 border-coral bg-primary px-4 py-3 text-white">
+                  <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-white text-primary shadow-sm">
+                    <Icon name={sc.p.icon} />
+                  </span>
+                  <span lang="en" className="font-heading text-sm leading-tight font-extrabold">
+                    {sc.p.name}
+                  </span>
+                  <span className="ml-auto shrink-0 rounded-full bg-white px-2.5 py-0.5 text-[11px] font-bold text-coral-dark">{sc.where}</span>
+                </span>
+                <span className="block bg-white p-4 sm:p-5">
+                  <span className="relative block rounded-2xl rounded-tl-sm bg-brand-soft px-4 py-3">
+                    <span lang="en" className="block font-heading text-base leading-snug font-bold text-brand-deep sm:text-lg">
+                      “{sc.ph.en}”
+                    </span>
+                    <span className="mt-1 block text-[13px] leading-snug text-muted-foreground">{sc.ph.fr}</span>
+                  </span>
+                  <span className="mt-3 hidden text-[13px] leading-snug text-ink/75 sm:block">{sc.p.summary}</span>
+                  <span className="mt-3 inline-flex items-center gap-1.5 text-sm font-bold text-primary">
+                    Voir le programme
+                    <ArrowRight className="size-4 transition group-hover:translate-x-1 motion-reduce:transition-none" aria-hidden />
+                  </span>
+                </span>
+              </span>
+            </Link>
+            ))}
+          </div>
         {LANDING.heroVideoUrl && (
           <div className="mt-10 aspect-video max-w-xl overflow-hidden rounded-[2rem] border-4 border-white bg-[#070b1d]">
             <HeroVideo url={LANDING.heroVideoUrl}>
@@ -292,7 +301,7 @@ function Problem() {
           {/* Owner's text (2026-12-18). */}
           <p className="reveal max-w-xl border-l-4 border-coral pl-5 text-lg leading-relaxed text-ink/80 text-pretty">
             {fr("Vous avez pris des cours d'anglais. Vous connaissez la grammaire, vous avez du vocabulaire. Pourtant, quand il faut présenter un projet, répondre à un client ou suivre une réunion en anglais, les mots ne viennent pas. Le problème n'est pas votre niveau : on ne vous a jamais fait pratiquer l'anglais de votre métier.")}{" "}
-            <strong className="font-heading font-extrabold text-primary">C&apos;est exactement ce que nous faisons.</strong>
+            <strong className="mt-3 block font-heading text-[15px] font-extrabold whitespace-nowrap text-primary min-[400px]:text-lg">C&apos;est exactement ce que nous faisons.</strong>
           </p>
         </div>
         {/* The three situations, stepped like a staircase on large screens. */}
@@ -317,11 +326,8 @@ function Method() {
         <Head n="02" kicker="La méthode" title="Parler d'abord. La grammaire au service de la parole." />
         {/* Two clearly distinct roles: the human coach corrects, the AI makes you practise. */}
         <div className="reveal relative grid gap-4 sm:grid-cols-2 sm:gap-10">
-          <span aria-hidden className="absolute top-1/2 left-1/2 z-10 hidden size-12 -translate-x-1/2 -translate-y-[calc(50%+1.25rem)] items-center justify-center rounded-full border-2 border-coral bg-white font-heading text-2xl font-extrabold text-coral shadow-[0_4px_0_0_var(--color-coral)] sm:flex">
-            +
-          </span>
           <IconCard
-            icon={<Photo name={FOUNDER.photo} alt="" sizes="40px" position="center 25%" />}
+            icon={<Mic aria-hidden />}
             title={
               <>
                 <span lang="en">Speaking Challenge</span> — corrigé par {FOUNDER.nickname}
@@ -338,7 +344,7 @@ function Method() {
             </p>
           </IconCard>
           <IconCard
-            icon={<Image src="/images/team-ish-256.webp" alt="Team Ish, l’IA de conversation de MaelEnglish" width={40} height={40} className="size-full object-cover" />}
+            icon={<MessagesSquare aria-hidden />}
             title={
               <>
                 <span lang="en">Talk with Team Ish</span> — notre IA de conversation
@@ -433,22 +439,47 @@ function Programmes() {
             </div>
           ))}
         </div>
-        <div className="reveal mt-10 rounded-3xl border-2 border-dashed border-primary/25 bg-brand-soft/40 p-6 text-center">
-          <h3 className="font-heading text-lg font-extrabold text-brand-deep">Autres secteurs</h3>
-          <p className="mt-1 text-ink/75">Nous adaptons aussi le programme à votre secteur :</p>
-          <ul className="mt-4 flex flex-wrap justify-center gap-2">
+        {/* Other sectors (owner request 2026-12-18): the text on the left, one tile per sector on the right, and a last
+            tile for a sector that isn't listed (sign-up form). */}
+        <div className="reveal mt-10 overflow-clip rounded-[2rem] border border-primary/15 bg-white shadow-[0_24px_60px_-34px_rgb(54_79_171/0.45)] lg:grid lg:grid-cols-[21rem_minmax(0,1fr)]">
+          <div className="relative border-b-4 border-coral bg-primary p-6 text-white sm:p-8 lg:border-r-4 lg:border-b-0">
+            <div className="flex items-center gap-3">
+              <span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-white text-primary">
+                <Briefcase className="size-6" aria-hidden />
+              </span>
+              <h3 className="font-heading text-2xl leading-tight font-extrabold whitespace-nowrap">Autres secteurs</h3>
+            </div>
+            <p className="mt-2 text-white/90">Nous adaptons aussi le programme à votre secteur :</p>
+            <p className="mt-4 border-t border-white/20 pt-4 text-sm text-white/75">Programme adapté à votre secteur, construit avec vous lors du bilan de départ.</p>
+          </div>
+          <ul className="grid grid-cols-2 gap-3 bg-brand-soft/60 p-4 sm:grid-cols-3 sm:p-6 xl:grid-cols-4">
             {others.map((p) => {
               const Icon = ICONS[p.icon];
               return (
                 <li key={p.slug}>
-                  <Link href={`/programmes/${p.slug}`} lang="en" className="inline-flex items-center gap-1.5 rounded-full border-2 border-primary/15 bg-white px-3.5 py-1.5 text-sm font-bold text-brand-deep transition hover:border-primary hover:text-primary">
-                    <Icon className="size-4 text-primary" aria-hidden /> {shortProgramName(p)}
+                  <Link href={`/programmes/${p.slug}`} className="group flex h-full items-center gap-3 rounded-2xl border border-primary/10 bg-white p-3 shadow-[0_2px_0_0_rgb(54_79_171/0.12)] transition hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-[0_10px_24px_-14px_rgb(54_79_171/0.6)] motion-reduce:transition-none motion-reduce:hover:translate-y-0">
+                    <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-brand-soft text-primary transition group-hover:bg-primary group-hover:text-white">
+                      <Icon className="size-5" aria-hidden />
+                    </span>
+                    <span lang="en" className="min-w-0 flex-1 text-sm leading-tight font-bold text-brand-deep sm:text-[15px]">{shortProgramName(p)}</span>
+                    <ArrowRight className="size-4 shrink-0 text-primary/40 transition group-hover:translate-x-0.5 group-hover:text-primary motion-reduce:transition-none" aria-hidden />
                   </Link>
                 </li>
               );
             })}
+            <li className="col-span-2 sm:col-span-1">
+              <Link href={signupHref()} data-cta="signup-other-sector" className="group flex h-full items-center gap-3 rounded-2xl border-2 border-coral bg-white p-3 shadow-[0_4px_0_0_var(--color-coral)] transition hover:bg-coral-soft active:translate-y-1 active:shadow-none motion-reduce:transition-none">
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-coral-soft text-coral-dark transition group-hover:bg-white">
+                  <Plus className="size-5" aria-hidden />
+                </span>
+                <span className="min-w-0 flex-1 leading-tight">
+                  <span className="block text-sm font-extrabold text-coral-dark sm:text-[15px]">Votre secteur ?</span>
+                  <span className="mt-0.5 block text-xs font-semibold text-ink/70">S&apos;inscrire</span>
+                </span>
+                <ArrowRight className="size-4 shrink-0 text-coral-dark transition group-hover:translate-x-0.5 motion-reduce:transition-none" aria-hidden />
+              </Link>
+            </li>
           </ul>
-          <p className="mt-4 text-sm text-muted-foreground">Programme adapté à votre secteur, construit avec vous lors du bilan de départ.</p>
         </div>
       </Container>
     </section>
@@ -496,8 +527,8 @@ function Proofs() {
 
 function Pricing() {
   const formulas = [
-    { icon: Laptop, title: "Programme en ligne", text: "Leçons, exercices, Talk with Team Ish, Speaking Challenges corrigés par Coach Ish.", price: priceLabel(LANDING.prices.online), href: null, recommended: false },
-    { icon: Users, title: "Programme + coaching", text: "Le programme en ligne + séances individuelles régulières avec Ismaël.", price: priceLabel(LANDING.prices.onlineCoaching), href: null, recommended: true },
+    { icon: Laptop, title: "Programme en ligne", text: "Leçons, exercices, Talk with Team Ish et Speaking Challenges corrigés par votre coach.", price: priceLabel(LANDING.prices.online), href: null, recommended: false },
+    { icon: Users, title: "Programme + coach", text: "Tout le programme en ligne, plus des séances individuelles régulières avec votre coach.", price: priceLabel(LANDING.prices.onlineCoaching), href: null, recommended: true },
     { icon: Crown, title: "Coaching premium", text: "Préparation intensive pour une échéance : entretien, présentation, négociation, examen.", price: LANDING.prices.premium ? priceLabel(LANDING.prices.premium) : "Sur devis", href: "/coaching", recommended: false },
     { icon: Building2, title: "Organisations", text: "Formation d’équipes, suivi des progrès, rapport pour le service RH ou le bailleur.", price: "Sur devis", href: "/organisations", recommended: false },
   ];
@@ -522,10 +553,13 @@ function Pricing() {
                 >
                   En parler sur WhatsApp
                 </a>
-                {f.href && (
-                  <Link href={f.href} className="text-center text-sm font-semibold text-primary hover:underline">
+                {/* Every card keeps the « En savoir plus » line (empty when there's no page), so prices and buttons line up. */}
+                {f.href ? (
+                  <Link href={f.href} className="flex h-5 items-center justify-center text-sm font-semibold text-primary hover:underline">
                     En savoir plus
                   </Link>
+                ) : (
+                  <span aria-hidden className="h-5" />
                 )}
               </div>
               </IconCard>

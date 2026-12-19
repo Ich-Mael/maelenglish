@@ -301,12 +301,13 @@ html {
   0% { transform: scale(1); opacity: 0.7; }
   80%, 100% { transform: scale(2.6); opacity: 0; }
 }
-/* Banner scenes (home): 4 scenes × 6 s. Each fades in, holds, fades out. */
-@keyframes scene { 0% { opacity: 0; visibility: hidden; } 3%, 25% { opacity: 1; visibility: visible; } 29%, 100% { opacity: 0; visibility: hidden; } }
-@keyframes scene-box { 0%, 1% { opacity: 0; transform: translateY(16px); } 5%, 23.5% { opacity: 1; transform: none; } 25.5%, 100% { opacity: 0; transform: translateY(-8px); } }
-@keyframes scene-bar { 0% { transform: scaleX(0); } 25% { transform: scaleX(1); } 25.01%, 100% { transform: scaleX(0); } }
+/* Banner scenes (home): 5 scenes × 6 s = 30 s (one slot = 20 %). Each fades in, holds, fades out. */
+@keyframes scene { 0% { opacity: 0; visibility: hidden; } 2.5%, 20% { opacity: 1; visibility: visible; } 23.5%, 100% { opacity: 0; visibility: hidden; } }
+@keyframes scene-box { 0%, 0.8% { opacity: 0; transform: translateY(16px); } 4%, 18.8% { opacity: 1; transform: none; } 20.4%, 100% { opacity: 0; transform: translateY(-8px); } }
+@keyframes scene-bar { 0% { transform: scaleX(0); } 20% { transform: scaleX(1); } 20.01%, 100% { transform: scaleX(0); } }
 /* Without motion: the first scene only, its bar full. */
 .hero-scenes > :not(:first-child) { opacity: 0; visibility: hidden; }
+.hero-cards > :not(:first-child) { opacity: 0; visibility: hidden; }
 .hero-scene-bar { transform: scaleX(0); }
 li:first-child > span > .hero-scene-bar { transform: scaleX(1); }
 @keyframes reveal-up {
@@ -356,13 +357,11 @@ li:first-child > span > .hero-scene-bar { transform: scaleX(1); }
     background: var(--color-coral);
     animation: hero-ping 1.8s cubic-bezier(0, 0, 0.2, 1) infinite;
   }
-  .hero-scenes > * { opacity: 0; animation: scene 24s linear infinite both; animation-delay: calc(var(--d, 0) * 1s); }
-  .hero-scenes > :nth-child(1) { --d: -1; }
-  .hero-scenes > :nth-child(2) { --d: 5; }
-  .hero-scenes > :nth-child(3) { --d: 11; }
-  .hero-scenes > :nth-child(4) { --d: 17; }
-  .hero-scenes .hero-scene-box { animation: scene-box 24s ease-out infinite both; animation-delay: calc(var(--d, 0) * 1s); }
-  .hero-scene-bar { animation: scene-bar 24s linear infinite both; animation-delay: calc(var(--i, 0) * 6s - 1s); }
+  .hero-scenes > * { opacity: 0; animation: scene 30s linear infinite both; animation-delay: calc(var(--d, 0) * 1s); }
+  /* Each scene, card and bar gets its start (--d / --i, in seconds = i × 6 − 1) inline from page.tsx. */
+  /* The cards: visibility from `scene` (a hidden card can't be clicked), opacity + lift from `scene-box`. */
+  .hero-cards > * { animation: scene 30s linear infinite both, scene-box 30s ease-out infinite both; animation-delay: calc(var(--d, 0) * 1s); }
+  .hero-scene-bar { animation: scene-bar 30s linear infinite both; animation-delay: calc(var(--i, 0) * 6s - 1s); }
   li:first-child > span > .hero-scene-bar { transform: none; }
   /* The banner's entrance plays once, AFTER the preloader: while the preloader is on screen (the script sets
      data-js and no data-state), every entrance animation waits, paused on its first frame. */

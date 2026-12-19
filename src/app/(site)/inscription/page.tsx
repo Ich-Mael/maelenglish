@@ -4,7 +4,6 @@ import { BadgeCheck, CalendarCheck, Laptop, MessageCircle, UserCheck } from "luc
 import { PROGRAM_SLUGS, findProgram, whatsappLink } from "@/lib/catalog";
 import { FOUNDER } from "@/lib/content";
 import { Container, Pill } from "@/components/site/ui";
-import { FounderCard } from "@/components/site/founder";
 import { SignupForm } from "./signup-form";
 
 export const metadata: Metadata = {
@@ -60,7 +59,6 @@ export default function SignupPage({ searchParams }: PageProps<"/inscription">) 
             <li className="flex items-center gap-2"><Laptop className="size-4 text-primary" aria-hidden /> 100 % en ligne, sur téléphone ou ordinateur</li>
             <li className="flex items-center gap-2"><BadgeCheck className="size-4 text-primary" aria-hidden /> Avec {FOUNDER.nickname}, coach certifié TEFL</li>
           </ul>
-          <FounderCard className="mt-7 w-fit" />
           <p className="mt-6 text-sm text-muted-foreground">
             Une question avant de vous inscrire ?{" "}
             <a href={whatsappLink()} target="_blank" rel="noopener" className="font-semibold text-primary underline">
