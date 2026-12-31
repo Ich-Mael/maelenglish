@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
-import { BookText, PieChart } from "lucide-react";
+import { BookOpen, BookText, PieChart } from "lucide-react";
 import { actorOf, requireStaff } from "@/lib/admin/context";
 import { can } from "@/lib/admin/permissions";
 import { SERIES_MAX, currentCharter, recentRuns, seriesActivities, usage } from "@/lib/studio/service";
@@ -32,6 +32,9 @@ async function Studio({ searchParams }: { searchParams: Promise<Record<string, s
         subtitle="The AI writes a draft Lab activity that follows the context charter, then checks it: context, answer key, level. You review and edit it in the Lab; nothing reaches learners until you set it « Ready »."
         actions={
           <>
+            <Link href="/admin/studio/livre" className={btn.secondary}>
+              <BookOpen className="size-4" aria-hidden /> Import a book chapter
+            </Link>
             <Link href="/admin/studio/charte" className={btn.secondary}>
               <BookText className="size-4" aria-hidden /> Context charter · v{version}
             </Link>

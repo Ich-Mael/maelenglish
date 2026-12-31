@@ -1,5 +1,5 @@
 import * as z from "zod/v4";
-import { docSentences, parseGaps, type ActivityContent, type DictationItem, type GapsContent, type ListeningContent, type MatchContent, type MatchPair, type McqContent, type ErrorContent, parseErrorItem, type TfngContent, TFNG_LABEL } from "@/lib/lab/types";
+import { docSentences, parseGaps, sentenceTiles, sentenceText, type SentenceContent, type SentenceItem, type ActivityContent, type DictationItem, type GapsContent, type ListeningContent, type MatchContent, type MatchPair, type McqContent, type ErrorContent, parseErrorItem, type TfngContent, TFNG_LABEL } from "@/lib/lab/types";
 import { plainText } from "@/lib/rich-text";
 import { VARIETIES } from "./charter";
 import { ACCENTS, type ScriptLine, type StudioSpeaker, type StudioType } from "./types";
@@ -81,6 +81,17 @@ export const OUTPUT: Record<StudioType, z.ZodObject> = {
     ...Common,
     pairs: z.array(z.object({ left: z.string().describe("English word, phrase or situation"), right: z.string().describe("Its translation, definition or reply"), explanation: fr })),
   }),
+  sentence_builder: z.object({
+    ...Common,
+    items: z.array(
+      z.object({
+        tiles: z.array(z.string()).describe("The sentence's tiles in the right order"),
+        alternatives: z.array(z.string()).describe("Other correct word orders, as plain sentences"),
+        translation: fr,
+        explanation: fr,
+      }),
+    ),
+  }),
   dictation: z.object({
     ...Common,
     speaker: z.object({ name: z.string(), accent, gender }),
@@ -155,6 +166,19 @@ export function toLab(type: StudioType, d: Draft): { content: Record<string, unk
     }
     case "match_pairs":
       return { content: { pairs: arr<{ left: string; right: string; explanation: string }>(d.pairs).map((p, i) => ({ id: `p${i + 1}`, ...p, audioMediaId: "" })), perScreen: 5 } satisfies Partial<MatchContent>, ...none };
+    case "sentence_builder": {
+      const tile = (t: string) => String(t ?? "").replace(/\//g, " ").replace(/\s+/g, " ").trim();
+      const items = arr<{ tiles: string[]; alternatives: string[]; translation: string; explanation: string }>(d.items).map((it, i) => ({
+        id: `s${i + 1}`,
+        sentence: arr<string>(it.tiles).map(tile).filter(Boolean).join(" / "),
+        translation: String(it.translation ?? ""),
+        distractors: [],
+        alternatives: arr<string>(it.alternatives),
+        explanation: String(it.explanation ?? ""),
+        audioMediaId: "",
+      }));
+      return { content: { items, audioWhen: "after" } satisfies SentenceContent, ...none };
+    }
     case "dictation": {
       const sp = (d.speaker ?? {}) as { name?: string; accent?: StudioSpeaker["accent"]; gender?: StudioSpeaker["gender"] };
       const speakers: StudioSpeaker[] = [{ name: sp.name || "Speaker", role: "", accent: sp.accent ?? "american", gender: sp.gender ?? "", voiceId: "", voiceName: "" }];
@@ -247,6 +271,9 @@ export function readable(type: StudioType, content: unknown, title: string, scri
     case "dictation":
       (c.items as { text: string; translation: string }[]).forEach((it, i) => out.push(`Sentence ${i + 1}: ${it.text}`));
       break;
+    case "sentence_builder":
+      (c as unknown as SentenceContent).items.forEach((it, i) => out.push(`Sentence ${i + 1}: ${sentenceText(it.sentence)}${it.alternatives.length ? ` (also: ${it.alternatives.join(" / ")})` : ""} · French: ${it.translation}`));
+      break;
     case "writing_task":
       out.push(`Task (French): ${plainText(String(c.prompt ?? ""))}`, `Checklist: ${(c.checklist as string[]).join(" | ")}`, `Model answer:\n${c.modelAnswer}`);
       break;
@@ -316,6 +343,14 @@ export function blindView(type: StudioType, content: unknown, script: ScriptLine
       return {
         view: `Match each numbered item with its lettered partner. Answer with the letter. Item n = item n.\n\n${pairs.map((p, i) => `${i + 1}. ${p.left}`).join("\n")}\n\n${order.map((pi, k) => `${label(k)}) ${pairs[pi].right}`).join("\n")}`,
         key: pairs.map((_, i) => ({ item: `Pair ${i + 1}`, answers: [label(order.indexOf(i))] })),
+      };
+    }
+    case "sentence_builder": {
+      const items = (c as unknown as SentenceContent).items;
+      // Tiles in alphabetical order, so their order gives nothing away.
+      return {
+        view: `Put the words of each item in order to make a correct sentence. Answer with the whole sentence. Item n = item n.\n\n${items.map((it, i) => `${i + 1}. ${[...sentenceTiles(it.sentence)].sort((x, y) => x.localeCompare(y)).join(" / ")}`).join("\n")}`,
+        key: items.map((it, i) => ({ item: `Sentence ${i + 1}`, answers: [sentenceText(it.sentence), ...it.alternatives] })),
       };
     }
     default:
@@ -435,6 +470,11 @@ export function labToDraft(type: StudioType, a: Activityish): Draft {
     }
     case "match_pairs":
       return { ...common, pairs: (c as unknown as MatchContent).pairs.map((p) => ({ left: p.left, right: p.right, explanation: p.explanation ?? "" })) };
+    case "sentence_builder":
+      return {
+        ...common,
+        items: (c as unknown as SentenceContent).items.map((it) => ({ tiles: sentenceTiles(it.sentence), alternatives: it.alternatives ?? [], translation: it.translation ?? "", explanation: it.explanation ?? "" })),
+      };
     case "dictation": {
       const s = speakers[0];
       return { ...common, speaker: { name: s?.name ?? "Speaker", accent: s?.accent ?? "american", gender: s?.gender || "female" }, items: (c.items as { text: string; translation: string }[]).map((i) => ({ text: i.text, translation: i.translation ?? "" })) };
@@ -479,6 +519,8 @@ export function draftItems(type: StudioType, d: Draft): { label: string; preview
       return arr<{ left: string; right: string }>(d.pairs).map((p, i) => ({ label: `Pair ${i + 1}`, preview: cut(`${p.left} = ${p.right}`) }));
     case "dictation":
       return arr<{ text: string }>(d.items).map((s, i) => ({ label: `Sentence ${i + 1}`, preview: cut(s.text) }));
+    case "sentence_builder":
+      return arr<{ tiles: string[] }>(d.items).map((s, i) => ({ label: `Sentence ${i + 1}`, preview: cut(arr<string>(s.tiles).join(" ")) }));
     case "role_play":
       return arr<string>(d.goals).map((g, i) => ({ label: `Goal ${i + 1}`, preview: cut(g) }));
     case "writing_task":
@@ -553,6 +595,16 @@ export function mergeLab(type: StudioType, old: { content: unknown; studio: Part
       const sameVoice = speakers[0]?.voiceId && speakers[0].voiceId === st?.speakers?.[0]?.voiceId;
       c.items = arr<DictationItem>(c.items).map((it) => ({ ...it, audioMediaId: sameVoice ? (was.find((w) => sameText(w.text, it.text))?.audioMediaId ?? "") : "" }));
       c.maxPlays = o.maxPlays ?? 0;
+      break;
+    }
+    case "sentence_builder": {
+      // A sentence that didn't change keeps its audio and distractors.
+      const was = arr<SentenceItem>(o.items);
+      c.items = arr<SentenceItem>(c.items).map((it) => {
+        const same = was.find((w) => sameText(sentenceText(w.sentence), sentenceText(it.sentence)));
+        return same ? { ...it, audioMediaId: same.audioMediaId, distractors: same.distractors } : it;
+      });
+      c.audioWhen = o.audioWhen ?? c.audioWhen;
       break;
     }
     case "writing_task":

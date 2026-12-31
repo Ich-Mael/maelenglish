@@ -65,7 +65,7 @@ export async function charterVersions() {
 
 // ── Limits and cost ────────────────────────────────────────────────────────
 
-/** AI runs allowed a day for the whole team (generations + checks run again). */
+/** AI runs allowed a day for the whole team (generations + checks run again; book imports aren't counted). */
 export const dailyLimit = () => {
   const n = Number(process.env.STUDIO_DAILY_GENERATION_LIMIT);
   return Number.isFinite(n) && n > 0 ? Math.floor(n) : 40;
@@ -73,7 +73,7 @@ export const dailyLimit = () => {
 
 export async function usage(now = new Date()) {
   const day = dayKey(now);
-  const [today, month] = await Promise.all([StudioRun.countDocuments({ day }), StudioRun.aggregate<{ cost: number; runs: number }>([{ $match: { month: day.slice(0, 7) } }, { $group: { _id: null, cost: { $sum: "$costMicros" }, runs: { $sum: 1 } } }])]);
+  const [today, month] = await Promise.all([StudioRun.countDocuments({ day, kind: { $ne: "book" } }), StudioRun.aggregate<{ cost: number; runs: number }>([{ $match: { month: day.slice(0, 7) } }, { $group: { _id: null, cost: { $sum: "$costMicros" }, runs: { $sum: 1 } } }])]);
   return { today, limit: dailyLimit(), monthCostMicros: month[0]?.cost ?? 0, monthRuns: month[0]?.runs ?? 0 };
 }
 
@@ -82,7 +82,7 @@ async function assertUnderLimit(now: Date) {
   if (today >= limit) throw new StudioError(`The Studio's daily limit is reached (${limit} AI runs today). It resets tomorrow; an admin can raise STUDIO_DAILY_GENERATION_LIMIT.`);
 }
 
-async function logRun(r: { kind: "generate" | "checks" | "revise" | "variant"; activityId: string | null; userId: string; charterVersion: number; input?: unknown; calls: StudioCall[]; ok?: boolean; error?: string }, now: Date) {
+export async function logRun(r: { kind: "generate" | "checks" | "revise" | "variant" | "book"; activityId: string | null; userId: string; charterVersion: number; input?: unknown; calls: StudioCall[]; ok?: boolean; error?: string }, now: Date) {
   const day = dayKey(now);
   const cost = r.calls.reduce((n, c) => n + c.costMicros, 0);
   await StudioRun.create({ ...r, activityId: r.activityId ? new Types.ObjectId(r.activityId) : null, userId: new Types.ObjectId(r.userId), promptVersion: PROMPT_VERSION, costMicros: cost, day, month: day.slice(0, 7) });
@@ -99,6 +99,7 @@ const SKILLS_OF: Record<StudioType, Skill[]> = {
   listen_choose: ["listening"],
   true_false_ng: ["reading"],
   match_pairs: ["vocabulary"],
+  sentence_builder: ["grammar"],
   dictation: ["listening"],
   writing_task: ["writing"],
   role_play: ["speaking"],
@@ -202,7 +203,7 @@ const ccode = (v: unknown) => (/^[A-Z]{2}$/.test(String(v ?? "").toUpperCase()) 
 const variety = (v: unknown): Variety | "" => (VARIETIES.includes(v as Variety) ? (v as Variety) : "");
 
 /** Saves an AI draft as a new draft Lab activity (generation, variant); `base` = the activity it's made from. */
-async function createDraft(o: { p: GenerateParams & { setting: Setting }; draft: Draft; version: number; actorId: string; now: Date; seriesId?: string; variantOf?: string; base?: { content: unknown; studio: StudioInfo | null } }): Promise<string> {
+export async function createDraft(o: { p: GenerateParams & { setting: Setting }; draft: Draft; version: number; actorId: string; now: Date; seriesId?: string; variantOf?: string; base?: { content: unknown; studio: StudioInfo | null }; book?: { importId: string; source: string } }): Promise<string> {
   const { p, draft } = o;
   const lab = toLab(p.type, draft);
   const m = o.base ? mergeLab(p.type, o.base, lab) : { content: lab.content, speakers: lab.speakers, script: lab.script, questionLines: lab.questionLines ?? [], lineTimes: [], audioHash: "" };
@@ -225,12 +226,13 @@ async function createDraft(o: { p: GenerateParams & { setting: Setting }; draft:
     ignored: [],
     ...(o.variantOf ? { variantOf: o.variantOf } : {}),
     ...(o.seriesId ? { seriesId: o.seriesId } : {}),
+    ...(o.book ? { book: o.book } : {}),
   };
   const a = await Activity.create({
     type: p.type,
     title: String(draft.title || p.topic).trim().slice(0, 140),
     ...meta,
-    tags: ["studio"],
+    tags: o.book ? ["studio", "book"] : ["studio"],
     status: "draft",
     content,
     context: { setting: p.setting, country: ccode(draft.country) || p.country, city: String(draft.city || p.city).trim().slice(0, 60), variety: p.variety || variety(draft.variety), topic: p.topic },

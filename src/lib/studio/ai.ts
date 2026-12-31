@@ -5,6 +5,7 @@ import * as z from "zod/v4";
 import { AiNotConfiguredError } from "@/lib/ai/types";
 import { CEFR_LEVELS } from "@/lib/lab/meta";
 import { GENERATE_SYSTEM, REVIEW_SYSTEM, SOLVE_SYSTEM } from "./prompts";
+import { BOOK_SYSTEM, fakeBookOutput } from "./book-prompts";
 import { OUTPUT, type Draft } from "./schemas";
 import type { StudioType } from "./types";
 
@@ -38,6 +39,11 @@ export interface StudioAi {
   revise(input: { type: StudioType; charter: string; request: string; step: "revise" | "variant" }): Promise<{ draft: Draft; call: StudioCall }>;
   review(input: { charter: string; activity: string; setting: string; variety: string; level: string }): Promise<{ review: Review; call: StudioCall }>;
   solve(input: { view: string }): Promise<{ solved: Solved; call: StudioCall }>;
+  /**
+   * A step of a book chapter import (src/lib/studio/book.ts): `step` = book-plan, book-lesson,
+   * book-challenge or book-activity:<type>; the chapter's text is sent with every step (cached).
+   */
+  book<S extends z.ZodType>(input: { step: string; schema: S; chapter: string; request: string }): Promise<{ out: z.infer<S>; call: StudioCall }>;
 }
 
 export class StudioAiError extends Error {}
@@ -46,17 +52,18 @@ export class ClaudeStudioAi implements StudioAi {
   private client = new Anthropic();
 
   private async parse<S extends z.ZodType>(step: string, schema: S, system: string, charter: string, user: string, effort: "medium" | "high"): Promise<{ out: z.infer<S>; call: StudioCall }> {
+    // System prompt + charter first and frozen (cached across calls with the same charter version).
+    return this.call(step, schema, [{ type: "text", text: system }, { type: "text", text: `# Context charter\n\n${charter}`, cache_control: { type: "ephemeral" } }], user, effort);
+  }
+
+  private async call<S extends z.ZodType>(step: string, schema: S, system: Anthropic.Beta.BetaTextBlockParam[], user: string, effort: "medium" | "high"): Promise<{ out: z.infer<S>; call: StudioCall }> {
     const r = await this.client.beta.messages.parse({
       model: STUDIO_MODEL,
       max_tokens: 16000,
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",
       output_config: { effort, format: betaZodOutputFormat(schema) },
-      // System prompt + charter first and frozen (cached across calls with the same charter version).
-      system: [
-        { type: "text", text: system },
-        { type: "text", text: `# Context charter\n\n${charter}`, cache_control: { type: "ephemeral" } },
-      ],
+      system,
       messages: [{ role: "user", content: user }],
     });
     if (r.stop_reason === "refusal") throw new StudioAiError("The AI declined this request: rephrase the topic and try again.");
@@ -85,6 +92,15 @@ export class ClaudeStudioAi implements StudioAi {
     const { out, call } = await this.parse("solve", SolveSchema, SOLVE_SYSTEM, "(not needed for this task)", input.view, "medium");
     return { solved: out, call };
   }
+
+  async book<S extends z.ZodType>(input: { step: string; schema: S; chapter: string; request: string }) {
+    // The book rules + the chapter first and frozen: every step of a chapter reads the same cached text.
+    const system: Anthropic.Beta.BetaTextBlockParam[] = [
+      { type: "text", text: BOOK_SYSTEM },
+      { type: "text", text: `# The chapter (text extracted from the PDF)\n\n${input.chapter}`, cache_control: { type: "ephemeral" } },
+    ];
+    return this.call(input.step, input.schema, system, input.request, input.step === "book-plan" ? "high" : "medium");
+  }
 }
 
 const zero = (step: string): StudioCall => ({ step, model: "fake", inputTokens: 0, outputTokens: 0, costMicros: 0 });
@@ -110,6 +126,7 @@ export class FakeStudioAi implements StudioAi {
       },
       true_false_ng: { docTitle: "E-mail", sentences: range.map((i) => `Sentence ${i + 1}.`), statements: range.map((i) => ({ text: `Statement ${i + 1}`, answer: "true", evidence: i, explanation: "Voir la phrase." })) },
       match_pairs: { pairs: range.map((i) => ({ left: `word ${i + 1}`, right: `mot ${i + 1}`, explanation: "" })) },
+      sentence_builder: { items: range.map((i) => ({ tiles: ["Where", "do", "you", `work ${i + 1}?`], alternatives: [], translation: "Où travaillez-vous ?", explanation: "Question : do + sujet + verbe." })) },
       dictation: { speaker: { name: "Mark", accent: "american", gender: "male" }, items: range.map((i) => ({ text: `Please send the report number ${i + 1}.`, translation: "Envoyez le rapport." })) },
       writing_task: { promptFr: "Écrivez un e-mail.", checklist: ["Saluer", "Conclure"], minWords: 60, maxWords: 120, modelAnswer: "Dear Mark, …" },
       role_play: { situationFr: "Un appel.", aiRole: "Mark Bell, a US donor", learnerRole: "a project manager", setting: "a video call", goals: range.map((i) => `Goal ${i + 1}`), targetPhrases: ["Could you…"], twists: ["Asks for a delay"], openingLine: "Hi there!", difficulty: 2, maxMinutes: 5, aiAccent: "american", aiGender: "male" },
@@ -127,6 +144,11 @@ export class FakeStudioAi implements StudioAi {
   }
   async solve(): Promise<{ solved: Solved; call: StudioCall }> {
     return { solved: { answers: [] }, call: zero("solve") };
+  }
+  async book<S extends z.ZodType>({ step }: { step: string; schema: S; chapter: string; request: string }) {
+    const type = step.startsWith("book-activity:") ? (step.slice(14) as StudioType) : null;
+    const out = type ? (await this.generate({ type, request: "Number of items: 4" })).draft : fakeBookOutput(step);
+    return { out: out as z.infer<S>, call: zero(step) };
   }
 }
 
