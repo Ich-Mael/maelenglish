@@ -13,6 +13,7 @@ import { AdminForm, Submit } from "@/components/admin/forms";
 import { Card, PageHeader, Pill, Select, TextArea } from "@/components/admin/ui";
 import { PageSkeleton } from "@/components/learn/ui";
 import { AutoRefresh } from "@/components/admin/studio/book-import-form";
+import { ScriptsImportForm } from "@/components/admin/studio/scripts-import-form";
 import { generateAllAction, generateTrackAction, saveTrackAction, saveVoicesAction, useTrackAction } from "../actions";
 import { usd } from "../../livre/status";
 
@@ -57,6 +58,10 @@ async function ScriptPage({ params }: { params: Promise<{ scriptId: string }> })
     <div className="grid max-w-5xl gap-5">
       {queued && <AutoRefresh />}
       <PageHeader back={{ href: "/admin/studio/audio", label: "Audio scripts" }} title={d.bookTitle} subtitle={`${d.tracks.length} tracks · ${done} with up-to-date audio · ElevenLabs cost so far ${usd(d.costMicros ?? 0)}`} />
+
+      <Card title="Add a track" description="One track PDF at a time: a new track is added in its place; a track already here is updated (its audio kept if the script didn't change).">
+        <ScriptsImportForm book={d.bookTitle} />
+      </Card>
 
       <Card title="Voices" description="One ElevenLabs voice per character, kept for the whole book. Changing a voice makes the tracks where that character speaks out of date.">
         <AdminForm action={saveVoicesAction}>

@@ -4,6 +4,9 @@
  * « English Boost » scripts: a chapter heading « 1 Getting to know each other », « Student's Book page
  * 17 », « Track 1.1 · Later at the forum », then one turn per line: the speaker in a left column, what
  * they say in a second column (a long turn wraps onto lines that start in that column).
+ * Also the one-track-per-file layout (2027-01-01): « Track 1.1 » alone, the title on the next line,
+ * then « Chapter 1: Getting to know each other · Student's Book page 17 », then the turns. Several
+ * files = their pages given together (`parseScripts([...pagesOfFile1, ...pagesOfFile2])`).
  */
 
 export type PdfItem = { str: string; x: number; y: number };
@@ -11,6 +14,8 @@ export type ParsedLine = { speaker: string; text: string };
 export type ParsedTrack = { no: string; chapterNo: number; chapterTitle: string; page: string; title: string; lines: ParsedLine[] };
 
 const TRACK = /^Track\s+(\d+(?:\.\d+)?)\s*[·•:–—-]\s*(.+)$/i;
+const TRACK_ALONE = /^Track\s+(\d+(?:[.-]\d+)?)$/i;
+const CHAPTER_LINE = /^Chapter\s+(\d{1,2})\s*[:.–—-]\s*(.+?)(?:\s*[·•|]\s*Student[’']?s Book page\s+(\d+))?$/i;
 const PAGE = /^Student[’']?s Book page\s+(\d+)/i;
 const CHAPTER = /^(\d{1,2})\s+([A-Z][^.?!]{2,80})$/;
 const NOISE = /LISTENING SCRIPTS|©|^\d{1,3}$/i;
@@ -35,6 +40,12 @@ function textColumn(rows: PdfItem[][]): number {
 
 const clean = (s: string) => s.replace(/\s+/g, " ").trim();
 
+/** Track order: 1.1, 1.2, 2.1, 10.1… */
+export function byTrackNo(a: { no: string }, b: { no: string }) {
+  const [x, y] = [a.no.split(".").map(Number), b.no.split(".").map(Number)];
+  return x[0] - y[0] || (x[1] ?? 0) - (y[1] ?? 0);
+}
+
 export function parseScripts(pages: PdfItem[][]): { bookTitle: string; tracks: ParsedTrack[] } {
   const all = pages.map(linesOf);
   const col = textColumn(all.flat());
@@ -53,12 +64,31 @@ export function parseScripts(pages: PdfItem[][]): { bookTitle: string; tracks: P
         tracks.push({ no: t[1], chapterNo, chapterTitle, page, title: clean(t[2]), lines: [] });
         continue;
       }
+      const alone = whole.match(TRACK_ALONE);
+      if (alone) {
+        tracks.push({ no: alone[1].replace("-", "."), chapterNo, chapterTitle, page, title: "", lines: [] });
+        continue;
+      }
+      const ch = whole.match(CHAPTER_LINE);
+      if (ch) {
+        chapterNo = Number(ch[1]);
+        chapterTitle = clean(ch[2]);
+        page = ch[3] ?? "";
+        // The chapter line comes after « Track N » here: it belongs to the track just opened.
+        const open = tracks.at(-1);
+        if (open && !open.lines.length) Object.assign(open, { chapterNo, chapterTitle, page });
+        continue;
+      }
       const p = whole.match(PAGE);
       if (p) {
         page = p[1];
         continue;
       }
       const track = tracks.at(-1);
+      if (track && !track.title && !track.lines.length) {
+        track.title = whole;
+        continue;
+      }
       const starts = r[0].x;
       const turn = r.length >= 2 && col && starts < col - 15 && Math.abs(r[1].x - col) < 15;
       if (turn && track && track.chapterNo === chapterNo) {
@@ -78,7 +108,9 @@ export function parseScripts(pages: PdfItem[][]): { bookTitle: string; tracks: P
       }
     }
   }
-  return { bookTitle, tracks: tracks.filter((t) => t.lines.length) };
+  const byNo = new Map<string, ParsedTrack>();
+  for (const t of tracks) if (t.lines.length) byNo.set(t.no, { ...t, title: t.title || `Track ${t.no}` });
+  return { bookTitle, tracks: [...byNo.values()].sort(byTrackNo) };
 }
 
 /**

@@ -6,7 +6,7 @@ import { ElevenLabsSpeechService, elevenDialogue, elevenTts, isElevenLabsConfigu
 import { cleanContent } from "@/lib/lab/content";
 import type { ListeningContent } from "@/lib/lab/types";
 import { normalizeEnglish } from "@/lib/ai/text";
-import { spokenText, type ParsedTrack } from "./script-pages";
+import { byTrackNo, spokenText, type ParsedTrack } from "./script-pages";
 import { transcriptOf } from "./schemas";
 import { StudioError, audioSource, join, snapshotActivity, storeMp3 } from "./service";
 import type { ScriptLine, StudioInfo, StudioSpeaker } from "./types";
@@ -68,7 +68,9 @@ export async function importScripts(input: { bookTitle: string; tracks: ParsedTr
     const same = was && hash(was.lines.map((l) => [l.speaker, l.text])) === hash(t.lines.map((l) => [l.speaker, l.text]));
     return same ? { ...t, mediaId: was.mediaId, durationS: was.durationS, lineTimes: was.lineTimes, audioHash: was.audioHash, engine: was.engine, generatedAt: was.generatedAt } : t;
   };
-  old.set("tracks", tracks.map(keep));
+  // Merge (tracks may come one PDF at a time): the tracks sent are added or updated, the others stay.
+  const others = old.tracks.filter((x) => !tracks.some((t) => t.no === x.no)).map((x) => x.toObject());
+  old.set("tracks", [...others, ...tracks.map(keep)].sort(byTrackNo));
   await old.save();
   return String(old._id);
 }

@@ -25,7 +25,7 @@ async function Scripts() {
         title="Audio scripts"
         subtitle="Your book's listening scripts become audio: drop the scripts PDF, give each character an ElevenLabs voice once, then generate each track as a real dialogue. A track can then be used by a listening activity (for example one the book import wrote)."
       />
-      <Card title="Add a scripts PDF">
+      <Card title="Add scripts" description="Start a book with its first track PDF; add the next ones from the book's page.">
         <ScriptsImportForm />
       </Card>
       <Card title="Books">

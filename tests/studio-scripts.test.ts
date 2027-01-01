@@ -42,6 +42,29 @@ describe("parseScripts", () => {
     ]);
   });
 
+  it("reads one-track-per-file PDFs (title on its own line, « Chapter N: … · Student's Book page N »), sorted by track", () => {
+    const file = (no: string, title: string, chapter: string, turns: [string, string][]) => {
+      y = 800;
+      return [
+        ...line([48, "ENGLISH BOOST · LEVEL 1"], [458, "LISTENING SCRIPTS"]),
+        ...line([58, `Track ${no}`]),
+        ...line([48, title]),
+        ...line([48, chapter]),
+        ...turns.flatMap(([who, says]) => line([52, who], [146, says])),
+        ...line([48, "© 2026 Afro House of Knowledge"]),
+      ];
+    };
+    const r = parseScripts([
+      file("2.1", "A call at the hotel", "Chapter 2: Daily activities · Student’s Book page 35", [["Awa", "Good morning."], ["Dr Rachidah", "Hello, Awa."]]),
+      file("1.1", "Later at the forum", "Chapter 1: Getting to know each other · Student’s Book page 17", [["Moussa", "Hi again."], ["Fadiilah", "Hi!"]]),
+    ]);
+    expect(r.tracks.map((t) => [t.no, t.chapterNo, t.chapterTitle, t.page, t.title, t.lines.length])).toEqual([
+      ["1.1", 1, "Getting to know each other", "17", "Later at the forum", 2],
+      ["2.1", 2, "Daily activities", "35", "A call at the hotel", 2],
+    ]);
+    expect(r.tracks[1].lines[1]).toEqual({ speaker: "Dr Rachidah", text: "Hello, Awa." });
+  });
+
   it("spells letters one by one for the voice, splits long dialogues, aligns line times", () => {
     expect(spokenText("It’s T-A-P-S-O-B-A. OK, A-B.")).toBe("It’s T, A, P, S, O, B, A. OK, A, B.");
     expect(chunks([{ text: "a".repeat(1000) }, { text: "b".repeat(700) }, { text: "c".repeat(300) }], 1800).map((c) => c.length)).toEqual([2, 1]);
@@ -94,6 +117,11 @@ describe("audio scripts", () => {
     await importScripts({ bookTitle: "English Boost Level 1", tracks: [{ ...tracks[0], lines: [{ speaker: "Moussa", text: "Changed." }] }, tracks[1]] }, staff);
     expect((await getScript(id))!.tracks[0].mediaId).toBeNull();
     expect(await AudioScript.countDocuments()).toBe(1);
+    // One track at a time: the others stay (with their audio), tracks kept in order.
+    await importScripts({ bookTitle: "English Boost Level 1", tracks: [{ ...tracks[1], no: "2.1", chapterNo: 2 }] }, staff);
+    await importScripts({ bookTitle: "English Boost Level 1", tracks: [tracks[1]] }, staff);
+    expect((await getScript(id))!.tracks.map((t) => t.no)).toEqual(["1.1", "1.2", "2.1"]);
+    await AudioScript.updateOne({ _id: id }, { $pull: { tracks: { no: "2.1" } } });
 
     // Line by line: times come from the bytes; the queue does every track still without audio.
     await saveTrackLines(id, "1.1", "Moussa: Hello.\nFadiilah: Hi, Moussa.");
