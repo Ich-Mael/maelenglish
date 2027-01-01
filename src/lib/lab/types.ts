@@ -115,7 +115,7 @@ export const isActivityType = (t: unknown): t is ActivityType => ACTIVITY_TYPES.
 
 /**
  * Unit speaking challenge (owner spec: prompt, prep and record timers, « must include » checklist,
- * model answer). The model answer (text + optional audio) is shown once the recording is sent.
+ * model answer). The model answer (text + optional audio) is shown open, above the recorder; the countdown is always `CHALLENGE_PREP_SECONDS`.
  */
 /** What the learner reacts to: the instructions alone, or a picture to describe, a video or an audio to give an opinion on / answer questions about. */
 export const PROMPT_TYPES = ["text", "image", "video", "audio"] as const;
@@ -470,6 +470,8 @@ export const formatTime = (s: number) => `${Math.floor(s / 60)}:${String(Math.fl
 
 export const MAX_SECONDS = [30, 45, 60, 90, 120, 180] as const;
 export const PREP_SECONDS = [0, 10, 15, 30, 60] as const;
+/** Speaking challenges: countdown after the learner presses record (owner 2027-01-01: « just 5 s is enough »); replaces the per-activity `prepSeconds`. */
+export const CHALLENGE_PREP_SECONDS = 5;
 
 /**
  * Transcript lines, each optionally starting with its time: « [0:12] Flight 512 is now boarding. »

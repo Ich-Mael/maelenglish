@@ -8,6 +8,7 @@ import { courseAccess, courseTree } from "@/lib/learn/queries";
 import { coursePath, examPath, stepPath } from "@/lib/learn/paths";
 import { stepAfter, stepBefore } from "@/lib/learn/sequence";
 import { ChallengeSubmission, User, WritingSubmission, type ActivityDoc, type ChallengeSubmissionDoc, type WritingSubmissionDoc } from "@/models";
+import { CHALLENGE_PREP_SECONDS } from "@/lib/lab/types";
 import type { GapsContent, ListenGapsContent, ListeningContent, MatchContent, SentenceContent, SpeakingChallengeContent, TfngContent, McqContent, ErrorContent, CompleteWordsContent, RepeatContent, WritingTaskContent, DictationContent, RolePlayContent } from "@/lib/lab/types";
 import { cleanLessonContent } from "@/lib/course/lesson-content";
 import { feedbackAudioUrl, mediaUrlFor } from "@/lib/media";
@@ -266,7 +267,7 @@ export async function StepPage({ courseId, stepId }: { courseId: string; stepId:
           </p>
           <h1 className="text-2xl leading-tight font-extrabold text-white sm:text-3xl">{activity.title || "Speaking challenge"}</h1>
           <p className="inline-flex items-center gap-1.5 text-sm text-white/85">
-            <Timer className="size-4 shrink-0" aria-hidden /> {secs(c.maxSeconds ?? 60)} maximum{c.prepSeconds ? ` · ${secs(c.prepSeconds)} to prepare` : ""} · your coach gives you feedback
+            <Timer className="size-4 shrink-0" aria-hidden /> {secs(c.maxSeconds ?? 60)} maximum · your coach gives you feedback
           </p>
         </div>
       </div>
@@ -322,9 +323,9 @@ export async function StepPage({ courseId, stepId }: { courseId: string; stepId:
         </section>
       )}
 
-      {/* Example answer: available from the start, folded so the learner tries first; open once they have sent. */}
+      {/* Example answer: open from the start, above the recorder, so the learner hears it before recording (owner 2027-01-01). */}
       {(c.modelAnswerText || model) && (
-        <details open={!!submission} className="group rounded-3xl border-2 border-border bg-card">
+        <details open className="group rounded-3xl border-2 border-border bg-card">
           <summary className="flex cursor-pointer list-none items-center justify-between gap-3 p-5 font-heading font-extrabold text-brand-deep [&::-webkit-details-marker]:hidden">
             <span className="flex items-center gap-2">
               <Headphones className="size-5 text-primary" aria-hidden /> Listen to a model answer
@@ -332,7 +333,7 @@ export async function StepPage({ courseId, stepId }: { courseId: string; stepId:
             <ChevronDown className="size-5 transition group-open:rotate-180 motion-reduce:transition-none" aria-hidden />
           </summary>
           <div className="border-t border-border px-5 pt-3 pb-5">
-            {!submission && <p className="mb-2 text-sm text-muted-foreground">Tip: try on your own first, then compare.</p>}
+            {!submission && <p className="mb-2 text-sm text-muted-foreground">Listen to this example first, then record your own answer.</p>}
             {model && <audio src={model} controls preload="none" className="w-full" />}
             {c.modelAnswerText && (
               <p lang="en" className="mt-2 whitespace-pre-line text-ink">
@@ -367,7 +368,7 @@ export async function StepPage({ courseId, stepId }: { courseId: string; stepId:
                     : ""}
                 {left === 1 ? "This is your last send: take the time to listen to yourself before sending." : `You have ${left} sends left for this challenge.`}
               </p>
-              <ChallengeRecorder courseId={courseId} stepId={stepId} maxSeconds={c.maxSeconds ?? 60} prepSeconds={c.prepSeconds ?? 0} preview={access.preview} resend={!!submission} courseHref={course} />
+              <ChallengeRecorder courseId={courseId} stepId={stepId} maxSeconds={c.maxSeconds ?? 60} prepSeconds={CHALLENGE_PREP_SECONDS} preview={access.preview} resend={!!submission} courseHref={course} />
             </>
           ) : (
             <p className="rounded-2xl border-2 border-border bg-card p-4 text-ink">

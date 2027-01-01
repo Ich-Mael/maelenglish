@@ -10,7 +10,7 @@ import { CoachingError, openTask } from "@/lib/coaching/service";
 import { loadSubmissions } from "@/lib/coaching/queries";
 import { coachingCtxId, coachingPath } from "@/lib/coaching/paths";
 import { attemptsOn, partnerState, publicBrief } from "@/lib/conversation/queries";
-import type { RolePlayContent, SpeakingChallengeContent } from "@/lib/lab/types";
+import { CHALLENGE_PREP_SECONDS, type RolePlayContent, type SpeakingChallengeContent } from "@/lib/lab/types";
 import { mediaUrlFor } from "@/lib/media";
 import { User } from "@/models";
 import { coachLabel } from "@/lib/coach-name";
@@ -139,9 +139,7 @@ async function Task({ params }: P) {
           <audio src={mine.recordingUrl} controls preload="none" className="h-10 w-full" />
         </div>
       )}
-      {canSend && <ChallengeTask taskId={taskId} maxSeconds={c.maxSeconds || 120} prepSeconds={c.prepSeconds || 0} label={mine ? "Send this new version" : "Send to my coach"} />}
-      {t.role === "coach" && <p className="text-sm text-muted-foreground">Recordings sent by the people you coach appear in the coaching&apos;s Tasks tab, ready for your feedback.</p>}
-      {(mine?.status === "validated" || t.role === "coach") && (c.modelAnswerText || modelUrl) && (
+      {(c.modelAnswerText || modelUrl) && (
         <section className="grid gap-2 rounded-2xl border-2 border-border p-4">
           <h2 className="font-bold text-brand-deep">Example answer</h2>
           {modelUrl && <audio src={modelUrl} controls preload="none" className="h-10 w-full" />}
@@ -152,6 +150,8 @@ async function Task({ params }: P) {
           )}
         </section>
       )}
+      {canSend && <ChallengeTask taskId={taskId} maxSeconds={c.maxSeconds || 120} prepSeconds={CHALLENGE_PREP_SECONDS} label={mine ? "Send this new version" : "Send to my coach"} />}
+      {t.role === "coach" && <p className="text-sm text-muted-foreground">Recordings sent by the people you coach appear in the coaching&apos;s Tasks tab, ready for your feedback.</p>}
     </div>
   );
 }

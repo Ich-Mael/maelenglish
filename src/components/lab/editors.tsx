@@ -1,6 +1,6 @@
 import { Input, Select, TextArea } from "@/components/admin/ui";
 import { RichTextEditor } from "@/components/admin/rich-text-editor";
-import { MAX_SECONDS, PREP_SECONDS, type ActivityType, type SpeakingChallengeContent, type ListeningContent, type GapsContent, type McqContent, type ErrorContent, type ListenGapsContent, type MatchContent, type SentenceContent, type TfngContent, type CompleteWordsContent, type RepeatContent, type WritingTaskContent, type DictationContent, type RolePlayContent, WRITING_MIN_WORDS, WRITING_MAX_WORDS, ROLEPLAY_DIFFICULTIES, ROLEPLAY_MINUTES, DIFFICULTY_LABEL } from "@/lib/lab/types";
+import { MAX_SECONDS, type ActivityType, type SpeakingChallengeContent, type ListeningContent, type GapsContent, type McqContent, type ErrorContent, type ListenGapsContent, type MatchContent, type SentenceContent, type TfngContent, type CompleteWordsContent, type RepeatContent, type WritingTaskContent, type DictationContent, type RolePlayContent, WRITING_MIN_WORDS, WRITING_MAX_WORDS, ROLEPLAY_DIFFICULTIES, ROLEPLAY_MINUTES, DIFFICULTY_LABEL } from "@/lib/lab/types";
 import { conversationEngine } from "@/lib/ai";
 import { VoicePicker } from "./voice-picker";
 import { contentMediaUrl } from "@/lib/media";
@@ -222,7 +222,7 @@ function SpeakingChallengeFields({ c, modelUrl, promptUrl }: { c: Partial<Speaki
       />
       <div className="grid gap-3 sm:grid-cols-2">
         <Select label="Maximum length" name="c_maxSeconds" defaultValue={String(c.maxSeconds ?? 60)} options={MAX_SECONDS.map((n) => ({ value: String(n), label: seconds(n) }))} />
-        <Select label="Preparation time" name="c_prepSeconds" defaultValue={String(c.prepSeconds ?? 0)} options={PREP_SECONDS.map((n) => ({ value: String(n), label: seconds(n) }))} />
+        <p className="self-end pb-2 text-sm text-muted-foreground">The learner gets a 5-second countdown after pressing record.</p>
       </div>
       <TextArea
         label="Must include (checklist)"
