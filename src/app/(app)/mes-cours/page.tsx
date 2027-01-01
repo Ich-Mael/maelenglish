@@ -11,7 +11,7 @@ import { myCourses, type MyCourse } from "@/lib/learn/queries";
 import { sameName, whatsappLink } from "@/lib/catalog";
 import { Photo } from "@/components/site/photo";
 import { PageSkeleton, ProgressBar, formatDate } from "@/components/learn/ui";
-import { PageBackdrop } from "@/components/learn/page-backdrop";
+import { BrandBackdrop } from "@/components/learn/page-backdrop";
 import { cn } from "cn";
 import { BrandTitle } from "@/components/learn/brand-title";
 import { InstallPrompt } from "@/components/pwa/install-prompt";
@@ -37,8 +37,7 @@ async function Courses({ searchParams }: { searchParams: Promise<Record<string, 
 
   return (
     <div className="relative z-10 grid gap-7">
-      {/* Pexels 6334070 (Pexels licence, free use): a library, blurred behind the page. */}
-      <PageBackdrop src="/images/photos/courses-bg-960.webp" />
+      <BrandBackdrop />
       {bienvenue && (
         <div role="status" className="flex animate-pop items-center gap-3 rounded-3xl bg-brand-deep p-5 text-white">
           <PartyPopper className="size-8 shrink-0 text-xp" aria-hidden />
@@ -106,7 +105,7 @@ async function Courses({ searchParams }: { searchParams: Promise<Record<string, 
       ) : courses.length === 1 && current ? null : (
         <section aria-labelledby="my-courses" className="grid gap-4">
           <h2 id="my-courses" className="flex items-center gap-2 text-xl font-extrabold text-brand-deep">
-            My courses <span className="rounded-full bg-brand-soft px-2.5 py-0.5 text-sm text-primary">{courses.length}</span>
+            My courses <span className="rounded-full border border-primary/20 bg-white px-2.5 py-0.5 text-sm text-primary">{courses.length}</span>
           </h2>
           <ul className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
             {courses.map((c) => (
