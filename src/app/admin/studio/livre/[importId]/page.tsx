@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
-import { AlertTriangle, BookOpen, Check, CircleDashed, Loader2, Mic, X } from "lucide-react";
+import { AlertTriangle, BookOpen, Check, CircleDashed, Loader2, MessagesSquare, Mic, X } from "lucide-react";
 import { actorOf, courseFor, requireStaff } from "@/lib/admin/context";
 import { can } from "@/lib/admin/permissions";
 import { activityStatuses, isStale, getImport, type BookItem, type StoredPlan } from "@/lib/studio/book";
@@ -12,12 +12,12 @@ import { AdminForm, Submit } from "@/components/admin/forms";
 import { Card, PageHeader, Pill } from "@/components/admin/ui";
 import { PageSkeleton } from "@/components/learn/ui";
 import { AutoRefresh } from "@/components/admin/studio/book-import-form";
-import { bookAudioAction, buildAction, replanAction, saveSelectionAction } from "../actions";
+import { addFinalesAction, bookAudioAction, buildAction, replanAction, saveSelectionAction } from "../actions";
 import { STATUS_LABEL, STATUS_TONE, usd } from "../status";
 
 export const metadata: Metadata = { title: "Book chapter import" };
 
-const typeLabel = (it: BookItem) => (it.kind === "lesson" ? "Lesson" : it.kind === "challenge" ? "Speaking challenge" : isActivityType(it.type) ? ACTIVITY_INFO[it.type].label : it.type);
+const typeLabel = (it: BookItem) => (it.kind === "lesson" ? "Lesson" : it.kind === "challenge" ? "Speaking challenge" : it.kind === "finale" ? "Finale · Talk with Team Ish" : isActivityType(it.type) ? ACTIVITY_INFO[it.type].label : it.type);
 
 async function ImportPage({ params }: { params: Promise<{ importId: string }> }) {
   await connection();
@@ -96,6 +96,14 @@ async function ImportPage({ params }: { params: Promise<{ importId: string }> })
               <AdminForm action={buildAction} className="contents">
                 {hidden}
                 <Submit>{stale ? "Resume" : `Write what's missing (${notWritten})`}</Submit>
+              </AdminForm>
+            )}
+            {!running && d.moduleId && plan.units.some((_, i) => !items.some((it) => it.key === `u${i}-finale`)) && (
+              <AdminForm action={addFinalesAction} className="contents">
+                {hidden}
+                <Submit variant="secondary">
+                  <MessagesSquare className="size-4" aria-hidden /> Add a Talk with Team Ish finale to each unit
+                </Submit>
               </AdminForm>
             )}
             {!running && items.some((i) => i.activityId && (i.type === "listen_choose" || i.type === "dictation")) && (
@@ -183,7 +191,7 @@ function ItemTitle({ it, courseId, status }: { it: BookItem; courseId: string; s
   if (it.activityId)
     return (
       <span className="flex flex-wrap items-center gap-2">
-        <Link href={`/admin/labo/${it.activityId}${it.kind === "activity" ? "#studio" : ""}`} className={cls}>
+        <Link href={`/admin/labo/${it.activityId}${it.kind === "activity" || it.kind === "finale" ? "#studio" : ""}`} className={cls}>
           {it.title}
         </Link>
         {status && <Pill tone={status === "ready" ? "green" : "grey"}>{status === "ready" ? "Ready" : "Draft"}</Pill>}

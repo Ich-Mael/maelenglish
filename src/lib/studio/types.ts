@@ -113,6 +113,8 @@ export type StudioInfo = {
   seriesId?: string;
   /** Written from a chapter of a book (src/lib/studio/book.ts): the import and the exercise it comes from. */
   book?: { importId: string; source: string };
+  /** The book track (« 1.1 ») whose audio and script this listening uses (Audio scripts). */
+  audioTrack?: string;
 };
 
 /** AI edits on a draft (spec §4.2): on one item or the whole activity. */

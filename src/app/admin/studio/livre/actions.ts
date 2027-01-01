@@ -79,6 +79,22 @@ export async function replanAction(_: State, form: FormData): Promise<State> {
   }
 }
 
+/** Chapters imported before the finale existed: add a Talk with Team Ish role-play to each unit and write them. */
+export async function addFinalesAction(_: State, form: FormData): Promise<State> {
+  try {
+    const id = String(form.get("importId") ?? "");
+    await importUser(id);
+    const n = await book.addFinales(id);
+    if (!n) return { success: "Every unit already has its Talk with Team Ish role-play." };
+    if (!(await book.claimBuild(id))) throw new AdminError("The content is already being written.");
+    after(() => book.runBuild(id));
+    refresh();
+    return { success: `Writing ${n} Talk with Team Ish role-play${n > 1 ? "s" : ""}…` };
+  } catch (e) {
+    return { error: errorMessage(e) };
+  }
+}
+
 /** « Generate the missing audio » of the chapter's listening and dictation activities. */
 export async function bookAudioAction(_: State, form: FormData): Promise<State> {
   try {

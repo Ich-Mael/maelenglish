@@ -652,7 +652,7 @@ export async function saveSpeakers(activityId: string, raw: { name: string; acce
 }
 
 const MICROS_PER_CHAR = 30;
-const join = (parts: Uint8Array[]) => {
+export const join = (parts: Uint8Array[]) => {
   const data = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
   let at = 0;
   for (const p of parts) {
@@ -661,7 +661,7 @@ const join = (parts: Uint8Array[]) => {
   }
   return data;
 };
-async function storeMp3(staffId: string, data: Uint8Array) {
+export async function storeMp3(staffId: string, data: Uint8Array) {
   const _id = new Types.ObjectId();
   const key = storageKey("model-audio", String(_id), "mp3");
   await putObject(key, data, "audio/mpeg");

@@ -10,7 +10,8 @@ import { AdminError } from "./errors";
 /*
  * Unit steps (owner spec COURSE_STRUCTURE.md): framework-free, permission checks happen in the
  * actions. Positions are always 1…n without gaps (`renumber`). New lessons and activities go
- * before the speaking challenge, which stays last. Staff save freely: the unit rules are shown
+ * before the speaking challenge; an AI role-play goes after it as the unit's finale when that
+ * place is free (owner decision 2027-01-01). Staff save freely: the unit rules are shown
  * (unitProblems) and an invalid unit is simply hidden from learners.
  */
 
@@ -52,8 +53,8 @@ async function insertPosition(unitId: Types.ObjectId): Promise<number> {
 export async function unitProblems(unitId: string | Types.ObjectId) {
   const steps = await stepsOf(unitId);
   const ids = steps.flatMap((s) => (s.activityId ? [s.activityId] : []));
-  const ready = ids.length ? await Activity.find({ _id: { $in: ids }, status: "ready" }).select("_id").lean() : [];
-  return checkUnit(steps, new Set(ready.map((a) => String(a._id))));
+  const acts = ids.length ? await Activity.find({ _id: { $in: ids } }).select("_id status type").lean() : [];
+  return checkUnit(steps, new Set(acts.filter((a) => a.status === "ready").map((a) => String(a._id))), new Set(acts.filter((a) => a.type === "role_play").map((a) => String(a._id))));
 }
 
 // ── Create ─────────────────────────────────────────────────────────────────
@@ -68,10 +69,12 @@ export async function addLesson(unitId: string, title: string): Promise<StepDoc>
 
 /**
  * Adds a Lab activity to a unit. A challenge type becomes (or replaces) the unit's speaking
- * challenge, the last step. Any other type becomes an activity step before the challenge,
- * practising `lessonId` (default: the last lesson of the unit). Drafts can be added.
+ * challenge (last, or just before the role-play finale). An AI role-play becomes the finale,
+ * after the challenge, when the unit has a challenge and nothing after it yet. Any other type
+ * becomes an activity step before the challenge. Activities practise `lessonId` (default: the
+ * last lesson of the unit). Drafts can be added.
  */
-export async function attachActivity(activityId: string, unitId: string, lessonId?: string | null): Promise<"challenge" | "activity"> {
+export async function attachActivity(activityId: string, unitId: string, lessonId?: string | null, opts: { place?: "auto" | "body" | "finale" } = {}): Promise<"challenge" | "activity"> {
   const [a, u] = await Promise.all([Activity.findById(oid(activityId, "Activity")).lean<ActivityDoc>(), unitOf(unitId)]);
   if (!a || !isActivityType(a.type)) throw new AdminError("Activity not found.");
   if (ACTIVITY_INFO[a.type].role === "challenge") {
@@ -81,8 +84,16 @@ export async function attachActivity(activityId: string, unitId: string, lessonI
       existing.title = a.title;
       await existing.save();
     } else {
-      const n = await Step.countDocuments({ unitId: u._id });
-      await Step.create({ courseId: u.courseId, moduleId: u.moduleId, unitId: u._id, position: n + 1, kind: "challenge", title: a.title, activityId: a._id, estimatedMinutes: a.durationMin ?? 0 });
+      const steps = await stepsOf(u._id);
+      const last = steps.at(-1);
+      // A role-play already closing the unit stays after the new challenge.
+      const finale = last?.kind === "activity" && last.activityId && (await Activity.exists({ _id: last.activityId, type: "role_play" }));
+      let position = steps.length + 1;
+      if (finale) {
+        position = last.position;
+        await Step.updateOne({ _id: last._id }, { $inc: { position: 1 } });
+      }
+      await Step.create({ courseId: u.courseId, moduleId: u.moduleId, unitId: u._id, position, kind: "challenge", title: a.title, activityId: a._id, estimatedMinutes: a.durationMin ?? 0 });
     }
     return "challenge";
   }
@@ -90,7 +101,9 @@ export async function attachActivity(activityId: string, unitId: string, lessonI
   let lesson = lessonId ? steps.find((s) => String(s._id) === lessonId && s.kind === "lesson") : undefined;
   if (lessonId && !lesson) throw new AdminError("That lesson isn't in this unit.");
   lesson ??= steps.filter((s) => s.kind === "lesson").at(-1);
-  const position = await insertPosition(u._id);
+  // « finale »: after everything (the book import attaches it once the challenge is in); « auto »: a role-play closes the unit when its place is free.
+  const asFinale = opts.place === "finale" || (opts.place !== "body" && a.type === "role_play" && steps.at(-1)?.kind === "challenge");
+  const position = asFinale ? steps.length + 1 : await insertPosition(u._id);
   await Step.create({
     courseId: u.courseId,
     moduleId: u.moduleId,

@@ -10,6 +10,7 @@ Technical choices for the learning-experience phase (spec `MaelEnglish_Platform_
 | Email + Google + phone OTP auth | **Keep the custom auth** | It already supports login by username, email or WhatsApp number, plus activation links (see CLAUDE.md). Google login can be added later. |
 | FR + EN interface | **English app, French explanations** (owner decision 2026-11-22) | The signed-in learner app and the admin are in English; feedback and explanations stay in French, as the spec asks for A2–B1 learners. The public site, auth pages and emails are still French. |
 | Plans, payments, AI-minute metering per plan (BIL-01) | **Next phase** (user decision) | Until then, AI usage is metered with one default monthly cap per learner plus a per-learner override in admin. |
+| Unit ends with the speaking challenge (COURSE_STRUCTURE.md `^(L A{2,})+ C$`) | **Optional AI role-play finale after the challenge** (owner decision 2027-01-01) | Talk with Team Ish is « much more challenging »: it closes the unit, while the coach-corrected speaking challenge stays (home page promise). Optional so existing units stay visible; every course. |
 | Coach auto-assignment, backup coach, oversight dashboards (TEAM-03/04) | **Next phase** (user decision) | For now an admin assigns each learner's main coach by hand (`User.coachId`). |
 
 ## Providers

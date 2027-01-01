@@ -175,3 +175,20 @@ export async function elevenTts(voiceId: string, text: string, opts: { speed?: n
   if (!res.ok) throw new Error(`ElevenLabs TTS ${res.status}: ${(await res.text().catch(() => "")).slice(0, 200)}`);
   return { data: new Uint8Array(await res.arrayBuffer()), mime: "audio/mpeg" };
 }
+
+/**
+ * ElevenLabs Text to Dialogue (one call for a whole exchange, natural turn-taking; model default
+ * eleven_v3, or ELEVENLABS_DIALOGUE_MODEL): MP3 at 64 kbit/s. Keep a call under ~2 000 characters
+ * (ElevenLabs' advice): split longer dialogues and join the MP3s.
+ */
+export async function elevenDialogue(inputs: { text: string; voiceId: string }[]): Promise<Uint8Array> {
+  const model = process.env.ELEVENLABS_DIALOGUE_MODEL?.trim();
+  const res = await fetch(`${API}/v1/text-to-dialogue?output_format=mp3_44100_64`, {
+    method: "POST",
+    headers: { "xi-api-key": process.env.ELEVENLABS_API_KEY!, "Content-Type": "application/json" },
+    body: JSON.stringify({ inputs: inputs.map((i) => ({ text: i.text, voice_id: i.voiceId })), ...(model ? { model_id: model } : {}), language_code: "en" }),
+    signal: AbortSignal.timeout(180_000),
+  });
+  if (!res.ok) throw new Error(`ElevenLabs dialogue ${res.status}: ${(await res.text().catch(() => "")).slice(0, 300)}`);
+  return new Uint8Array(await res.arrayBuffer());
+}

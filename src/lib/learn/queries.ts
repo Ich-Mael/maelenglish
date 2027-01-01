@@ -64,7 +64,8 @@ export async function courseStructure(courseId: Types.ObjectId | string) {
   const activityIds = steps.flatMap((s) => (s.activityId ? [s.activityId] : []));
   const activities = activityIds.length ? await Activity.find({ _id: { $in: activityIds } }).lean<ActivityDoc[]>() : [];
   const ready = new Set(activities.filter((a) => a.status === "ready").map((a) => String(a._id)));
-  const problems = new Map<string, UnitProblem[]>(units.map((u) => [String(u._id), checkUnit(steps.filter((s) => String(s.unitId) === String(u._id)), ready)]));
+  const rolePlays = new Set(activities.filter((a) => a.type === "role_play").map((a) => String(a._id)));
+  const problems = new Map<string, UnitProblem[]>(units.map((u) => [String(u._id), checkUnit(steps.filter((s) => String(s.unitId) === String(u._id)), ready, rolePlays)]));
   return { modules, units, steps, activities, problems };
 }
 

@@ -38,7 +38,7 @@ const DAY_LABEL: Record<NonNullable<ModuleOutline["day"]>["state"], string> = {
 };
 
 const CHALLENGE_SUB: Record<string, string | undefined> = {
-  none: "Record yourself to finish the unit",
+  none: "Record yourself for your coach",
   pending: "Sent · waiting for the coach",
   returned: "To redo",
   graded: "Validated by your coach",
@@ -55,13 +55,13 @@ const KIND_TAG: Record<NodeKind, { label: string; cls: string }> = {
   exam: { label: "Examen", cls: "bg-brand-soft text-primary" },
 };
 
-function stepNode(courseId: string, s: StepOutline): Node {
+function stepNode(courseId: string, s: StepOutline, finale = false): Node {
   const below = s.kind === "activity" && s.score !== null && s.passScore !== null && s.score < s.passScore;
   return {
     key: s.id,
     href: stepPath(courseId, s.id),
     label: s.kind === "challenge" ? s.title || "Speaking challenge" : s.title,
-    sub: s.kind === "challenge" ? CHALLENGE_SUB[s.status ?? "none"] : below ? `To review · ${s.score} %` : s.kind === "activity" && s.score !== null ? `${s.score} %` : undefined,
+    sub: s.kind === "challenge" ? CHALLENGE_SUB[s.status ?? "none"] : finale && s.score === null ? "Final challenge · talk with Team Ish" : below ? `To review · ${s.score} %` : s.kind === "activity" && s.score !== null ? `${s.score} %` : undefined,
     state: s.state,
     icon: STEP_ICON[s.type] ?? STEP_ICON[s.kind] ?? Sparkles,
     big: s.kind === "challenge",
@@ -79,7 +79,7 @@ export function CourseMap({ courseId, outline, currentHref }: { courseId: string
           {m.description.trim() && <ModuleAbout html={m.description} />}
           <div className="mt-4 grid grid-cols-[minmax(0,1fr)] gap-3">
             {m.units.map((u) => {
-              const nodes = u.steps.map((s) => stepNode(courseId, s));
+              const nodes = u.steps.map((s, k) => stepNode(courseId, s, s.type === "role_play" && u.steps[k - 1]?.kind === "challenge"));
               return <UnitCard key={u.id} unit={u} open={nodes.some((n) => n.href === currentHref)} path={<Path label={`Unit ${u.index + 1} activities`} nodes={nodes} currentHref={currentHref} />} />;
             })}
           </div>

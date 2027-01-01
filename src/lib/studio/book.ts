@@ -8,7 +8,7 @@ import { CEFR_LEVELS, cleanMeta } from "@/lib/lab/meta";
 import type { Voice } from "@/lib/ai/types";
 import { studioAi, type StudioCall } from "./ai";
 import { BOOK_MAX_CHARS, BOOK_MAX_PAGES } from "./book-pages";
-import { BOOK_PROMPT_VERSION, ChallengeSchema, LessonSchema, PlanSchema, activityRequest, challengeContentOf, challengeRequest, lessonContentOf, lessonRequest, planRequest, type BookPlan } from "./book-prompts";
+import { BOOK_PROMPT_VERSION, ChallengeSchema, LessonSchema, PlanSchema, activityRequest, challengeContentOf, challengeRequest, finaleRequest, lessonContentOf, lessonRequest, planRequest, type BookPlan } from "./book-prompts";
 import { OUTPUT, type Draft } from "./schemas";
 import { StudioError, checkActivity, createDraft, currentCharter, generateStudioAudio, logRun, saveSpeakers, suggestVoices } from "./service";
 import { isStudioType, type StudioInfo, type StudioType } from "./types";
@@ -28,7 +28,8 @@ import { isStudioType, type StudioInfo, type StudioType } from "./types";
 export type BookItem = {
   key: string;
   unit: number;
-  kind: "lesson" | "activity" | "challenge";
+  /** finale = the AI role-play after the speaking challenge (owner decision 2027-01-01). */
+  kind: "lesson" | "activity" | "challenge" | "finale";
   type: string;
   title: string;
   source: string;
@@ -95,14 +96,38 @@ async function logBook(id: Types.ObjectId, actorId: string, activityId: string |
   if (cost) await BookImport.updateOne({ _id: id }, { $inc: { costMicros: cost } });
 }
 
-/** The plan as items to write, in the book's order (a unit's lesson, activities, then its challenge). */
+/** The plan as items to write, in the book's order (a unit's lesson, activities, its challenge, then the role-play finale). */
 export function itemsOf(plan: BookPlan): BookItem[] {
   const base = { selected: true, status: "pending" as const, error: "", activityId: "", lesson: null, attached: false };
   return plan.units.flatMap((u, i) => [
     { ...base, key: `u${i}-lesson`, unit: i, kind: "lesson" as const, type: "lesson", title: u.lesson.title, source: u.lesson.source },
     ...u.activities.filter((a) => isStudioType(a.type)).map((a, k) => ({ ...base, key: `u${i}-a${k}`, unit: i, kind: "activity" as const, type: a.type, title: a.title, source: a.source })),
     { ...base, key: `u${i}-challenge`, unit: i, kind: "challenge" as const, type: "speaking_challenge", title: u.challenge.title, source: u.challenge.source },
+    ...(u.finale ? [finaleItem(i, u.finale)] : []),
   ]);
+}
+
+const finaleItem = (i: number, f: { title: string; source: string }): BookItem => ({ selected: true, status: "pending", error: "", activityId: "", lesson: null, attached: false, key: `u${i}-finale`, unit: i, kind: "finale", type: "role_play", title: f.title, source: f.source });
+
+/**
+ * Chapters imported before the finale existed: adds a Talk with Team Ish role-play to every unit
+ * that has none, built on its speaking challenge. Then « Write what's missing » writes them.
+ */
+export async function addFinales(importId: string): Promise<number> {
+  const d = await BookImport.findById(oid(importId)).lean<BookImportDoc>();
+  if (!d?.plan) throw new StudioError("Import not found.");
+  if (d.status === "building" && !isStale(d)) throw new StudioError("Wait until the content is written.");
+  const plan = d.plan as StoredPlan;
+  const items = d.items as BookItem[];
+  const added: BookItem[] = [];
+  plan.units.forEach((u, i) => {
+    if (items.some((it) => it.key === `u${i}-finale`)) return;
+    const f = u.finale ?? { title: `Talk with Team Ish: ${u.challenge.title}`.slice(0, 140), source: u.challenge.source };
+    added.push(finaleItem(i, f));
+  });
+  if (!added.length) return 0;
+  await BookImport.updateOne({ _id: d._id }, { $push: { items: { $each: added } } });
+  return added.length;
 }
 
 /** The AI's plan of the chapter (run after `startBookImport`, in the background). */
@@ -239,7 +264,8 @@ async function writeItem(d: BookImportDoc, it: BookItem) {
     }
     if (!isStudioType(it.type)) throw new StudioError(`Unknown type « ${it.type} ».`);
     const type: StudioType = it.type;
-    const r = await ai.book({ step: `book-activity:${type}`, schema: OUTPUT[type], chapter, request: activityRequest(type, u, it, d.level) });
+    const request = it.kind === "finale" ? finaleRequest(u, it, d.level) : activityRequest(type, u, it, d.level);
+    const r = await ai.book({ step: `book-activity:${type}`, schema: OUTPUT[type], chapter, request });
     calls.push(r.call);
     const draft = r.out as Draft;
     const { version } = await currentCharter();
@@ -255,7 +281,7 @@ async function writeItem(d: BookImportDoc, it: BookItem) {
   }
 }
 
-/** C. Everything written goes into its unit, in the book's order: the lesson first, then the activities, the challenge last. */
+/** C. Everything written goes into its unit, in the book's order: the lesson first, then the activities, the challenge, the role-play finale last. */
 async function phaseAttach(id: Types.ObjectId) {
   const d = await BookImport.findById(id).lean<BookImportDoc>();
   if (!d?.plan) return;
@@ -276,9 +302,10 @@ async function phaseAttach(id: Types.ObjectId) {
       }
       await setItem(id, it.key, { attached: true, stepId: String(s._id) });
     }
-    for (const it of mine.filter((x) => x.kind !== "lesson")) {
+    const order = { lesson: 0, activity: 1, challenge: 2, finale: 3 };
+    for (const it of mine.filter((x) => x.kind !== "lesson").sort((a, b) => order[a.kind] - order[b.kind])) {
       if (!it.activityId) continue;
-      await attachActivity(it.activityId, u.unitId);
+      await attachActivity(it.activityId, u.unitId, null, { place: it.kind === "finale" ? "finale" : "body" });
       await setItem(id, it.key, { attached: true });
     }
   }

@@ -44,14 +44,15 @@ describe("validateUnit (spec §4)", () => {
     return [...pattern].map((k, i) => {
       const id = `s${i + 1}`;
       if (k === "L") lesson = id;
-      const kind = k === "L" ? "lesson" : k === "A" ? "activity" : "challenge";
-      const s: UnitStepInput = { id, kind, title: id, lessonId: kind === "activity" ? lesson || null : null, ready: kind === "lesson" ? undefined : true, hasContent: kind === "lesson" ? true : undefined };
+      // R = an AI role-play activity (the finale after the challenge).
+      const kind = k === "L" ? "lesson" : k === "A" || k === "R" ? "activity" : "challenge";
+      const s: UnitStepInput = { id, kind, title: id, rolePlay: k === "R" ? true : kind === "activity" ? false : undefined, lessonId: kind === "activity" ? lesson || null : null, ready: kind === "lesson" ? undefined : true, hasContent: kind === "lesson" ? true : undefined };
       return { ...s, ...over(s, i) };
     });
   };
 
   it("accepts the valid patterns", () => {
-    for (const p of ["LAAC", "LAAALAAC", "LAALAAALAAC", "LAAAAC", "LAAAAAC", "LAAAAAAAAAC"]) expect(validateUnit(steps(p)), p).toEqual([]);
+    for (const p of ["LAAC", "LAAALAAC", "LAALAAALAAC", "LAAAAC", "LAAAAAC", "LAAAAAAAAAC", "LAACR", "LARACR", "LAALAACR"]) expect(validateUnit(steps(p)), p).toEqual([]);
   });
 
   it("rejects each invalid pattern with a message", () => {
@@ -61,7 +62,9 @@ describe("validateUnit (spec §4)", () => {
     expect(msg("LAA")).toMatch(/Add the speaking challenge/);
     expect(msg("AAC")).toMatch(/must start with a lesson/);
     expect(msg("LAACC")).toMatch(/exactly one speaking challenge/);
-    expect(msg("LACA")).toMatch(/must be the last step/);
+    expect(msg("LACA")).toMatch(/Only one AI role-play .* after the speaking challenge/);
+    expect(msg("LAACRR")).toMatch(/Only one AI role-play/);
+    expect(msg("LAACA")).toMatch(/Only one AI role-play/);
     expect(msg("LC")).toMatch(/followed directly by the challenge/);
     expect(msg("")).toMatch(/empty/);
   });
@@ -108,6 +111,18 @@ describe("computeOutline — steps", () => {
     expect(o.next).toEqual({ type: "step", stepId: "u1-4" });
     o = computeOutline(base({ completedStepIds: new Set(["u1-1", "u1-2", "u1-3"]), challenges: new Map([["u1", "pending"]]) }));
     expect(o.modules[0].units[0]).toMatchObject({ state: "completed", done: 4, total: 4 });
+    expect(states(o, 0, 1)).toBe("alll");
+  });
+
+  it("the AI role-play finale opens once the challenge is sent, and the unit completes with it", () => {
+    const mods = [{ id: "m1", title: "M1", units: [unit("u1", "LAACA"), unit("u2")] }];
+    let o = computeOutline(base({ modules: mods, completedStepIds: new Set(["u1-1", "u1-2", "u1-3"]), challenges: new Map([["u1", "pending"]]) }));
+    expect(states(o, 0, 0)).toBe("cccca");
+    expect(o.modules[0].units[0].state).toBe("available");
+    expect(states(o, 0, 1)).toBe("llll");
+    expect(o.next).toEqual({ type: "step", stepId: "u1-5" });
+    o = computeOutline(base({ modules: mods, completedStepIds: new Set(["u1-1", "u1-2", "u1-3", "u1-5"]), challenges: new Map([["u1", "pending"]]) }));
+    expect(o.modules[0].units[0]).toMatchObject({ state: "completed", done: 5, total: 5 });
     expect(states(o, 0, 1)).toBe("alll");
   });
 

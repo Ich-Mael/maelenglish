@@ -97,3 +97,45 @@ const bookImportSchema = new Schema(
 bookImportSchema.index({ createdAt: -1 });
 export type BookImportDoc = InferSchemaType<typeof bookImportSchema> & { _id: Types.ObjectId; createdAt: Date; updatedAt: Date };
 export const BookImport: Model<BookImportDoc> = defineModel<BookImportDoc>("BookImport", bookImportSchema);
+
+/**
+ * A book's listening scripts (owner request 2027-01-01, src/lib/studio/audio-scripts.ts): the tracks read
+ * from the scripts PDF in the browser (« Track 1.1 · Later at the forum » + « Name  text » turns), one
+ * ElevenLabs voice per character for the whole book, and each track's audio once generated (Text to
+ * Dialogue, or line by line). A track's audio can then be used by a Studio listening activity.
+ */
+const scriptTrackSchema = new Schema(
+  {
+    no: { type: String, required: true },
+    chapterNo: { type: Number, default: 0 },
+    chapterTitle: { type: String, default: "" },
+    page: { type: String, default: "" },
+    title: { type: String, default: "" },
+    lines: { type: [{ speaker: String, text: String, _id: false }], default: [] },
+    mediaId: { type: Schema.Types.ObjectId, ref: "Media", default: null },
+    durationS: { type: Number, default: 0 },
+    /** Seconds at which each line starts (measured on the audio; empty when unknown). */
+    lineTimes: { type: [Number], default: [] },
+    /** Hash of the lines + voices the audio was made from (changed since = outdated). */
+    audioHash: { type: String, default: "" },
+    engine: { type: String, enum: ["", "dialogue", "lines"], default: "" },
+    status: { type: String, enum: ["idle", "queued", "failed"], default: "idle" },
+    error: { type: String, default: "" },
+    generatedAt: { type: Date, default: null },
+  },
+  { _id: false },
+);
+const audioScriptSchema = new Schema(
+  {
+    bookTitle: { type: String, required: true },
+    voices: { type: [{ name: String, voiceId: String, voiceName: String, _id: false }], default: [] },
+    tracks: { type: [scriptTrackSchema], default: [] },
+    costMicros: { type: Number, default: 0 },
+    createdBy: { type: Schema.Types.ObjectId, ref: "User", required: true },
+  },
+  { timestamps: true, minimize: false },
+);
+audioScriptSchema.index({ bookTitle: 1 });
+export type AudioScriptDoc = InferSchemaType<typeof audioScriptSchema> & { _id: Types.ObjectId; createdAt: Date; updatedAt: Date };
+export type ScriptTrack = InferSchemaType<typeof scriptTrackSchema>;
+export const AudioScript: Model<AudioScriptDoc> = defineModel<AudioScriptDoc>("AudioScript", audioScriptSchema);

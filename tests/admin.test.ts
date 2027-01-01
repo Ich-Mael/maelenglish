@@ -179,6 +179,34 @@ describe("content", () => {
     expect(await Step.countDocuments({ unitId, lessonId: { $ne: null } })).toBe(0);
   });
 
+  it("places an AI role-play after the challenge as the unit's finale, and keeps it last", async () => {
+    const c = await content.createCourse({ title: "Finale" });
+    const m = await content.createModule(String(c._id), "M");
+    const [u] = await Unit.find({ moduleId: m._id }).lean();
+    const unitId = String(u._id);
+    const kinds = async () => (await steps.stepsOf(unitId)).map((s) => `${s.position}${s.kind[0]}`).join(" ");
+    const [a1, a2, rp, rp2] = await Promise.all([
+      Activity.create({ type: "listen_choose", title: "A1", status: "ready" }),
+      Activity.create({ type: "listen_choose", title: "A2", status: "ready" }),
+      Activity.create({ type: "role_play", title: "Talk", status: "ready" }),
+      Activity.create({ type: "role_play", title: "Talk 2", status: "ready" }),
+    ]);
+    const ch = await Activity.create({ type: "speaking_challenge", title: "Défi", status: "ready" });
+    const l = await steps.addLesson(unitId, "L");
+    await steps.updateLesson(String(l._id), { title: "L", content: { sections: [{ type: "tip", text: "Astuce" }] } });
+    await steps.attachActivity(String(a1._id), unitId);
+    await steps.attachActivity(String(a2._id), unitId);
+    // No challenge yet: the role-play is an ordinary activity at the end; the challenge then goes before it.
+    await steps.attachActivity(String(rp._id), unitId);
+    await steps.attachActivity(String(ch._id), unitId);
+    expect(await kinds()).toBe("1l 2a 3a 4c 5a");
+    expect(await steps.unitProblems(unitId)).toEqual([]);
+    // The finale's place is taken: a second role-play goes before the challenge; new activities too.
+    await steps.attachActivity(String(rp2._id), unitId);
+    expect((await steps.stepsOf(unitId)).map((s) => s.title)).toEqual(["L", "A1", "A2", "Talk 2", "Défi", "Talk"]);
+    expect(await steps.unitProblems(unitId)).toEqual([]);
+  });
+
   it("keeps one challenge submission per learner and unit", async () => {
     const c = await content.createCourse({ title: "Défi" });
     const m = await content.createModule(String(c._id), "M");

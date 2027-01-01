@@ -8,7 +8,8 @@
  *  - a lesson is completed with « Continuer », an activity when submitted (whatever the score —
  *    below its pass score the learner is offered « Revoir la leçon »), the speaking challenge when
  *    **sent** (the coach reviews it afterwards; « returned » = can re-record, the next unit stays open);
- *  - a unit is complete when its challenge is sent; a module when all its units are;
+ *  - the AI role-play finale (after the challenge, optional) opens once the challenge is sent;
+ *  - a unit is complete when all its steps are (challenge sent, finale done); a module when all its units are;
  *  - module N+1 opens once module N is complete; the final exam once every module is.
  * Challenge course (`isChallenge`, each module is a "day"):
  *  - time is the ceiling: day N opens N−1 days after the enrolment start;

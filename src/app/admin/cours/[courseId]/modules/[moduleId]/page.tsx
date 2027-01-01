@@ -43,18 +43,20 @@ async function ModuleAdmin({ params }: { params: Promise<{ courseId: string; mod
     TeachingResource.find({ moduleId }).sort({ createdAt: 1 }).lean(),
   ]);
   const activityIds = steps.flatMap((x) => (x.activityId ? [x.activityId] : []));
-  const ready = new Set((activityIds.length ? await Activity.find({ _id: { $in: activityIds }, status: "ready" }).select("_id").lean() : []).map((a) => String(a._id)));
+  const acts = activityIds.length ? await Activity.find({ _id: { $in: activityIds } }).select("_id status type").lean() : [];
+  const ready = new Set(acts.filter((a) => a.status === "ready").map((a) => String(a._id)));
+  const rolePlays = new Set(acts.filter((a) => a.type === "role_play").map((a) => String(a._id)));
   const checkpoint = course.isChallenge;
 
   return (
     <div className="grid max-w-5xl gap-5">
       <PageHeader title={mod.title} back={{ href: `/admin/cours/${courseId}`, label: course.title }} subtitle={checkpoint ? "Challenge day" : "Module"} />
 
-      <Card title="Units" description="A unit is one topic: a lesson, at least 2 activities practising it — repeated — and a speaking challenge last. A unit breaking these rules stays hidden from learners. Open a unit to build its steps.">
+      <Card title="Units" description="A unit is one topic: a lesson, at least 2 activities practising it — repeated — a speaking challenge, then (optional) an AI role-play to finish. A unit breaking these rules stays hidden from learners. Open a unit to build its steps.">
         <ol className="grid gap-3">
           {units.map((u, i) => {
             const own = steps.filter((x) => String(x.unitId) === String(u._id));
-            const problems = checkUnit(own, ready);
+            const problems = checkUnit(own, ready, rolePlays);
             const drafts = own.filter((x) => x.kind === "activity" && !ready.has(String(x.activityId))).length;
             const count = (k: string) => own.filter((x) => x.kind === k).length;
             return (

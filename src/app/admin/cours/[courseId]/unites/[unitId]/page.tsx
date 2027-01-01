@@ -48,7 +48,7 @@ async function UnitAdmin({ params }: { params: Promise<{ courseId: string; unitI
     return n ? ` · used in ${n} unit(s)` : "";
   };
   const ready = new Set(used.filter((a) => a.status === "ready").map((a) => String(a._id)));
-  const inputs = unitStepInputs(steps, ready);
+  const inputs = unitStepInputs(steps, ready, new Set(used.filter((a) => a.type === "role_play").map((a) => String(a._id))));
   const rows: StepRow[] = steps.map((s, i) => {
     const a = used.find((x) => String(x._id) === String(s.activityId));
     return {
@@ -77,7 +77,7 @@ async function UnitAdmin({ params }: { params: Promise<{ courseId: string; unitI
         subtitle={`Unit ${number}${unit.estimatedMinutes ? ` · ${unit.estimatedMinutes} min` : ""}`}
       />
 
-      <Card title="Steps" description="Rhythm of every unit: a lesson, then at least 2 activities practising it — repeated — and the speaking challenge last.">
+      <Card title="Steps" description="Rhythm of every unit: a lesson, then at least 2 activities practising it — repeated —, the speaking challenge, and to finish an AI role-play (Talk with Team Ish, optional). An AI role-play added to a unit that has its challenge goes last.">
         {/* Remount when the server data changes (after an add / delete / save). */}
         <StepList key={steps.map((s) => `${s._id}:${s.position}:${s.lessonId ?? ""}:${s.title}`).join("|")} unitId={unitId} steps={rows} edit={edit} />
 

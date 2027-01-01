@@ -6,7 +6,7 @@ import { Activity, BookImport, Course, Module, Step, StudioRun, Unit } from "@/m
 import { FakeStudioAi, setStudioAiForTests } from "@/lib/studio/ai";
 import { splitChapters } from "@/lib/studio/book-pages";
 import { ChallengeSchema, LessonSchema, PlanSchema } from "@/lib/studio/book-prompts";
-import { claimBuild, getImport, replan, runBuild, runPlan, saveSelection, startBookImport, type BookItem } from "@/lib/studio/book";
+import { addFinales, claimBuild, getImport, replan, runBuild, runPlan, saveSelection, startBookImport, type BookItem } from "@/lib/studio/book";
 import { usage } from "@/lib/studio/service";
 import { checkUnit } from "@/lib/course/unit-check";
 import { toLab } from "@/lib/studio/schemas";
@@ -63,7 +63,7 @@ describe("book import", () => {
     const { id, course } = await planned();
     let d = await getImport(id);
     expect(d!.status).toBe("planned");
-    expect((d!.items as BookItem[]).map((i) => i.key)).toEqual(["u0-lesson", "u0-a0", "u0-a1", "u0-challenge", "u1-lesson", "u1-a0", "u1-a1", "u1-challenge"]);
+    expect((d!.items as BookItem[]).map((i) => i.key)).toEqual(["u0-lesson", "u0-a0", "u0-a1", "u0-challenge", "u0-finale", "u1-lesson", "u1-a0", "u1-a1", "u1-challenge", "u1-finale"]);
 
     expect(await claimBuild(id)).toBe(true);
     expect(await claimBuild(id)).toBe(false); // never two builds at once
@@ -78,17 +78,39 @@ describe("book import", () => {
     const units = await Unit.find({ moduleId: mod!._id }).sort({ order: 1 }).lean();
     expect(units.map((u) => u.title)).toEqual(["Section 1", "Section 2"]); // the automatic « Unité 1 » became the first section
     const steps = await Step.find({ unitId: units[0]._id }).sort({ position: 1 }).lean();
-    expect(steps.map((s) => s.kind)).toEqual(["lesson", "activity", "activity", "challenge"]);
+    expect(steps.map((s) => s.kind)).toEqual(["lesson", "activity", "activity", "challenge", "activity"]);
     expect(steps.filter((s) => s.kind === "activity").every((s) => String(s.lessonId) === String(steps[0]._id))).toBe(true);
     // Lesson + 2 activities + challenge: the unit's shape is right; it's hidden only because the drafts aren't « Ready » yet.
     const acts = await Activity.find({ _id: { $in: steps.flatMap((s) => (s.activityId ? [s.activityId] : [])) } }).lean();
     expect(acts.every((a) => a.status === "draft")).toBe(true);
     expect(acts.find((a) => a.type === "speaking_challenge")).toBeTruthy();
-    expect(acts.filter((a) => a.type !== "speaking_challenge").every((a) => a.tags.includes("book") && (a.studio as { book?: { importId: string } }).book?.importId === id)).toBe(true);
-    expect(checkUnit(steps, new Set(acts.map((a) => String(a._id))))).toEqual([]);
+    expect(acts.filter((a) => a.type !== "speaking_challenge" && a.type !== "role_play").every((a) => a.tags.includes("book") && (a.studio as { book?: { importId: string } }).book?.importId === id)).toBe(true);
+    // The unit closes with the Talk with Team Ish role-play, after the speaking challenge.
+    expect(acts.find((a) => String(a._id) === String(steps[4].activityId))?.type).toBe("role_play");
+    const rolePlays = new Set(acts.filter((a) => a.type === "role_play").map((a) => String(a._id)));
+    expect(checkUnit(steps, new Set(acts.map((a) => String(a._id))), rolePlays)).toEqual([]);
+    expect(checkUnit(steps, new Set(acts.map((a) => String(a._id))))[0].message).toMatch(/after the speaking challenge/);
     // Book steps are logged but don't use the Studio's daily limit.
     expect(await StudioRun.countDocuments({ kind: "book" })).toBeGreaterThan(0);
     expect((await usage()).today).toBe(0);
+  });
+
+  it("adds the Talk with Team Ish finale to a chapter imported without it", async () => {
+    const { id } = await planned();
+    await saveSelection(id, ["u0-lesson", "u0-a0", "u0-a1", "u0-challenge", "u1-lesson", "u1-a0", "u1-a1", "u1-challenge"]);
+    // An older import: no finale item at all.
+    await BookImport.updateOne({ _id: id }, { $pull: { items: { kind: "finale" } } });
+    await claimBuild(id);
+    await runBuild(id);
+    expect(await addFinales(id)).toBe(2);
+    expect(await addFinales(id)).toBe(0);
+    await claimBuild(id);
+    await runBuild(id);
+    const d = await getImport(id);
+    const plan = d!.plan as { units: { unitId: string }[] };
+    const steps = await Step.find({ unitId: plan.units[1].unitId }).sort({ position: 1 }).lean();
+    expect(steps.map((s) => s.kind)).toEqual(["lesson", "activity", "activity", "challenge", "activity"]);
+    expect((await Activity.findById(steps[4].activityId).lean())?.type).toBe("role_play");
   });
 
   it("leaves out what staff untick, and a rebuild writes only what's missing", async () => {

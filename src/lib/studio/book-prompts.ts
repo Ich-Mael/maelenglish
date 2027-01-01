@@ -12,7 +12,7 @@ import { STUDIO_TYPES, type StudioType } from "./types";
  * Shared by the AI layer and the service; no server imports.
  */
 
-export const BOOK_PROMPT_VERSION = "book-1";
+export const BOOK_PROMPT_VERSION = "book-2";
 
 export const BOOK_SYSTEM = `You turn a chapter of a coursebook into content for MaelEnglish, an English learning platform for French-speaking adults in francophone West Africa (founder: Ismaël Zerbo, « Coach Ish »). The book (« English Boost », published by Afro House of Knowledge) was written by MaelEnglish's founder: reproducing its content is allowed and expected.
 
@@ -37,6 +37,7 @@ export const PlanSchema = z.object({
       lesson: z.object({ title: z.string(), source }),
       activities: z.array(z.object({ type: z.enum(STUDIO_TYPES), title: z.string().describe("Short title, from the exercise's heading"), source })),
       challenge: z.object({ title: z.string(), source }),
+      finale: z.object({ title: z.string().describe("e.g. « Talk with Team Ish: meet a new colleague »"), source }).describe("The AI role-play (Talk with Team Ish) that closes the unit, after the speaking challenge"),
     }),
   ),
   skipped: z.array(z.object({ source, reason: fr })).describe("Exercises left out (they need the illustration, they can't be done alone…)"),
@@ -90,8 +91,19 @@ export function planRequest(p: { bookTitle: string; chapterNo: number; chapterTi
    - writing an email, a message, a short text → writing_task
    - « With a partner », role-plays, « Ask and answer » → role_play (an AI plays the partner)
    If the section has fewer than two exercises that work alone, add one made only from the section's own content (e.g. match_pairs on its word list) and say so in its source (« Built from the word list · page 6 »);
-3. exactly ONE speaking challenge: a solo recording that applies the section, from its speaking task or the chapter's mission (« Introduce yourself in 30–45 seconds »).`,
+3. exactly ONE speaking challenge: a solo recording that applies the section, from its speaking task or the chapter's mission (« Introduce yourself in 30–45 seconds »);
+4. exactly ONE finale: a live AI role-play (« Talk with Team Ish ») that closes the unit — the hardest step: a real conversation where the learner uses everything the section taught, in the book's situation (its characters, places and tasks). Its source: the section's speaking task, « Let's talk » or the chapter's mission it is built on.`,
     `Sources must be precise (exercise number, page, heading) so the next step finds each part in the chapter. List in "skipped" the exercises you leave out and why.`,
+  ].join("\n\n");
+}
+
+/** The unit's finale: an AI role-play that is harder than the speaking challenge (owner decision 2027-01-01). */
+export function finaleRequest(u: { title: string; objectives: string[] }, f: { title: string; source: string }, level: string): string {
+  return [
+    `Write « ${f.title} », the AI role-play (Talk with Team Ish) that closes the unit « ${u.title} » (objectives: ${u.objectives.join(" · ") || "see the section"}), built on: ${f.source}.`,
+    `It is the unit's last and hardest step, after the speaking challenge: a live conversation where the learner must use what the whole section taught (its words, phrases and grammar) to reach real goals. Keep the book's situation, characters, places and wording; the AI plays the other person (a character of the book, or someone in that scene). "goals": 3 or 4, each one using the section's language. "targetPhrases": the section's own phrases. "twists": 1 that makes the learner react with what they learnt. "instructions": in French, what to do in the call. "country": BF unless the book's scene is elsewhere.`,
+    TYPE_RULES.role_play,
+    `CEFR level: ${level || "A1"}`,
   ].join("\n\n");
 }
 
@@ -165,6 +177,7 @@ export function fakeBookOutput(step: string): unknown {
         { type: "mcq" as const, title: "Choose the correct word", source: `Exercise ${n + 1} · page ${n * 2 + 1}` },
       ],
       challenge: { title: "Introduce yourself", source: "Chapter goal · page 3" },
+      finale: { title: "Talk with Team Ish: meet a colleague", source: `Let's talk · page ${n * 2 + 1}` },
     });
     return { moduleTitle: "Getting to know each other", moduleSummary: "Faire connaissance en anglais.", units: [unit(1), unit(2)], skipped: [{ source: "Exercise 1 · page 3 · Look at the illustration", reason: "Il faut l'illustration." }] } satisfies BookPlan;
   }
