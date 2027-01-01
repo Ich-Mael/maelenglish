@@ -8,7 +8,7 @@ import { PathRow, PathStep } from "./path-row";
 import { cn } from "cn";
 
 /** Step icon: lesson, Lab activity type, challenge. */
-const STEP_ICON: Record<string, React.ComponentType<{ className?: string }>> = {
+export const STEP_ICON: Record<string, React.ComponentType<{ className?: string }>> = {
   lesson: BookOpen,
   activity: Sparkles,
   listen_choose: Headphones,

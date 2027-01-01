@@ -24,6 +24,7 @@ import {
 } from "@/models";
 import { checkUnit } from "@/lib/course/unit-check";
 import type { UnitProblem } from "@/lib/course/validate-unit";
+import type { StepKind } from "@/lib/course/types";
 import { computeOutline, type Outline, type SubmissionStatus } from "./progress";
 
 /*
@@ -143,6 +144,13 @@ export type MyCourse = {
   endDate: Date | null;
   stepsDone: number;
   stepsTotal: number;
+  modulesDone: number;
+  modulesTotal: number;
+  /** Where « Continue » goes: the next open step (with where it sits), the final exam, or nothing. */
+  next:
+    | { type: "step"; stepId: string; title: string; kind: StepKind; activityType: string; minutes: number; moduleNo: number; moduleTitle: string; unitNo: number; unitTitle: string }
+    | { type: "final-exam" }
+    | null;
 };
 
 /** The learner's enrolments (published courses), with progress counts. */
@@ -153,12 +161,21 @@ export async function myCourses(me: CurrentUser): Promise<MyCourse[]> {
   const courses = await Course.find({ _id: { $in: enrollments.map((e) => e.courseId) }, isPublished: true }).lean<CourseDoc[]>();
   const byId = new Map(courses.map((c) => [String(c._id), c]));
   // Progress counts come from the same outline as the course page (valid units only).
-  const counts = new Map<string, { done: number; total: number }>();
+  const counts = new Map<string, { done: number; total: number; modulesDone: number; modulesTotal: number; next: MyCourse["next"] }>();
   for (const e of enrollments) {
     const c = byId.get(String(e.courseId));
     if (!c) continue;
     const { outline } = await courseTree(me, { ok: true, course: c, enrollment: e, preview: false, readOnly: false });
-    counts.set(String(c._id), { done: outline.stepsDone, total: outline.stepsTotal });
+    let next: MyCourse["next"] = outline.next?.type === "final-exam" ? { type: "final-exam" } : null;
+    if (outline.next?.type === "step") {
+      const id = outline.next.stepId;
+      for (const m of outline.modules)
+        for (const u of m.units) {
+          const s = u.steps.find((x) => x.id === id);
+          if (s) next = { type: "step", stepId: id, title: s.title, kind: s.kind, activityType: s.type, minutes: s.estimatedMinutes, moduleNo: m.index + 1, moduleTitle: m.title, unitNo: u.index + 1, unitTitle: u.title };
+        }
+    }
+    counts.set(String(c._id), { done: outline.stepsDone, total: outline.stepsTotal, modulesDone: outline.modules.filter((m) => m.state === "completed").length, modulesTotal: outline.modules.length, next });
   }
 
   return enrollments.flatMap((e) => {
@@ -180,6 +197,9 @@ export async function myCourses(me: CurrentUser): Promise<MyCourse[]> {
         endDate: e.endDate ?? null,
         stepsDone: counts.get(id)?.done ?? 0,
         stepsTotal: counts.get(id)?.total ?? 0,
+        modulesDone: counts.get(id)?.modulesDone ?? 0,
+        modulesTotal: counts.get(id)?.modulesTotal ?? 0,
+        next: counts.get(id)?.next ?? null,
       },
     ];
   });
