@@ -42,6 +42,9 @@ export type BookItem = {
   attached: boolean;
   /** The lesson's step, once in its unit. */
   stepId?: string;
+  /** « Write again »: the Lab activity this new version replaces in its unit, and staff's note for the AI. */
+  replaces?: string;
+  note?: string;
 };
 export type StoredPlan = Omit<BookPlan, "units"> & { units: (BookPlan["units"][number] & { unitId?: string })[] };
 
@@ -182,6 +185,21 @@ export async function claimBuild(importId: string, now = new Date()): Promise<bo
 const setItem = (id: Types.ObjectId, key: string, patch: Partial<BookItem>) =>
   BookImport.updateOne({ _id: id, "items.key": key }, { $set: { ...Object.fromEntries(Object.entries(patch).map(([k, v]) => [`items.$.${k}`, v])), heartbeatAt: new Date() } });
 
+/**
+ * « Write again » one part already written (e.g. a speaking challenge that doesn't work): the AI writes
+ * a new version (with staff's optional note), which takes the old one's place in the unit; the old
+ * draft is deleted. Refused while a build runs, and for « Ready » activities (they're live).
+ */
+export async function rewriteItem(importId: string, key: string, note = ""): Promise<void> {
+  const d = await BookImport.findById(oid(importId)).lean<BookImportDoc>();
+  if (!d) throw new StudioError("Import not found.");
+  if (d.status === "building" && !isStale(d)) throw new StudioError("Wait until the content is written.");
+  const it = (d.items as BookItem[]).find((x) => x.key === key);
+  if (!it || !it.selected || it.status !== "done") throw new StudioError("Only a part already written can be written again.");
+  if (it.activityId && (await Activity.exists({ _id: it.activityId, status: "ready" }))) throw new StudioError("This activity is « Ready » (live): set it back to draft in the Lab first.");
+  await setItem(d._id, key, { status: "pending", error: "", attached: false, lesson: null, activityId: "", replaces: it.activityId || "", note: String(note).trim().slice(0, 1000) });
+}
+
 /** Writes and puts in place everything not done yet (after `claimBuild`, in the background). */
 export async function runBuild(importId: string): Promise<void> {
   const id = oid(importId);
@@ -243,8 +261,9 @@ async function writeItem(d: BookImportDoc, it: BookItem) {
   const calls: StudioCall[] = [];
   const ai = studioAi();
   try {
+    const noted = (request: string) => (it.note ? `${request}\n\nThis is a NEW VERSION of a part staff already read. Their note: ${it.note}` : request);
     if (it.kind === "lesson") {
-      const r = await ai.book({ step: "book-lesson", schema: LessonSchema, chapter, request: lessonRequest(u, u.lesson) });
+      const r = await ai.book({ step: "book-lesson", schema: LessonSchema, chapter, request: noted(lessonRequest(u, u.lesson)) });
       calls.push(r.call);
       const l = LessonSchema.parse(r.out);
       const content = cleanLessonContent(lessonContentOf(l));
@@ -253,7 +272,7 @@ async function writeItem(d: BookImportDoc, it: BookItem) {
       return;
     }
     if (it.kind === "challenge") {
-      const r = await ai.book({ step: "book-challenge", schema: ChallengeSchema, chapter, request: challengeRequest(u, u.challenge) });
+      const r = await ai.book({ step: "book-challenge", schema: ChallengeSchema, chapter, request: noted(challengeRequest(u, u.challenge)) });
       calls.push(r.call);
       const c = ChallengeSchema.parse(r.out);
       const meta = cleanMeta({ level: d.level, skills: ["speaking"], theme: "", durationMin: c.durationMin, instructions: "", maelTip: c.maelTip });
@@ -264,7 +283,7 @@ async function writeItem(d: BookImportDoc, it: BookItem) {
     }
     if (!isStudioType(it.type)) throw new StudioError(`Unknown type « ${it.type} ».`);
     const type: StudioType = it.type;
-    const request = it.kind === "finale" ? finaleRequest(u, it, d.level) : activityRequest(type, u, it, d.level);
+    const request = noted(it.kind === "finale" ? finaleRequest(u, it, d.level) : activityRequest(type, u, it, d.level));
     const r = await ai.book({ step: `book-activity:${type}`, schema: OUTPUT[type], chapter, request });
     calls.push(r.call);
     const draft = r.out as Draft;
@@ -292,6 +311,12 @@ async function phaseAttach(id: Types.ObjectId) {
     const mine = items.filter((it) => it.unit === i && it.status === "done" && !it.attached);
     for (const it of mine.filter((x) => x.kind === "lesson")) {
       if (!it.lesson) continue;
+      // Written again: the new content goes into the same lesson step.
+      if (it.stepId && (await Step.exists({ _id: it.stepId, unitId: u.unitId }))) {
+        await updateLesson(it.stepId, { title: it.lesson.title, estimatedMinutes: it.lesson.minutes, content: it.lesson.content });
+        await setItem(id, it.key, { attached: true });
+        continue;
+      }
       const s = await addLesson(u.unitId, it.lesson.title);
       await updateLesson(String(s._id), { title: it.lesson.title, estimatedMinutes: it.lesson.minutes, content: it.lesson.content });
       // A lesson written after its activities (a retry) still goes first, and they practise it.
@@ -305,8 +330,16 @@ async function phaseAttach(id: Types.ObjectId) {
     const order = { lesson: 0, activity: 1, challenge: 2, finale: 3 };
     for (const it of mine.filter((x) => x.kind !== "lesson").sort((a, b) => order[a.kind] - order[b.kind])) {
       if (!it.activityId) continue;
-      await attachActivity(it.activityId, u.unitId, null, { place: it.kind === "finale" ? "finale" : "body" });
-      await setItem(id, it.key, { attached: true });
+      // Written again: the new version takes the old one's place, and the old draft goes.
+      const old = it.replaces ? await Step.findOne({ unitId: u.unitId, activityId: it.replaces }) : null;
+      if (old) {
+        const a = await Activity.findById(it.activityId).select("title").lean();
+        old.activityId = new Types.ObjectId(it.activityId);
+        if (a?.title) old.title = a.title;
+        await old.save();
+        if (!(await Step.exists({ activityId: it.replaces }))) await Activity.deleteOne({ _id: it.replaces, status: "draft" });
+      } else await attachActivity(it.activityId, u.unitId, null, { place: it.kind === "finale" ? "finale" : "body" });
+      await setItem(id, it.key, { attached: true, replaces: "", note: "" });
     }
   }
 }

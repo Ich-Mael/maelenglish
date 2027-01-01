@@ -6,7 +6,7 @@ import { Activity, BookImport, Course, Module, Step, StudioRun, Unit } from "@/m
 import { FakeStudioAi, setStudioAiForTests } from "@/lib/studio/ai";
 import { splitChapters } from "@/lib/studio/book-pages";
 import { ChallengeSchema, LessonSchema, PlanSchema } from "@/lib/studio/book-prompts";
-import { addFinales, claimBuild, getImport, replan, runBuild, runPlan, saveSelection, startBookImport, type BookItem } from "@/lib/studio/book";
+import { addFinales, claimBuild, rewriteItem, getImport, replan, runBuild, runPlan, saveSelection, startBookImport, type BookItem } from "@/lib/studio/book";
 import { usage } from "@/lib/studio/service";
 import { checkUnit } from "@/lib/course/unit-check";
 import { toLab } from "@/lib/studio/schemas";
@@ -93,6 +93,31 @@ describe("book import", () => {
     // Book steps are logged but don't use the Studio's daily limit.
     expect(await StudioRun.countDocuments({ kind: "book" })).toBeGreaterThan(0);
     expect((await usage()).today).toBe(0);
+  });
+
+  it("writes a part again: the new version takes the old one's place, the old draft goes", async () => {
+    const { id } = await planned();
+    await claimBuild(id);
+    await runBuild(id);
+    let d = await getImport(id);
+    const plan = d!.plan as { units: { unitId: string }[] };
+    const before = (d!.items as BookItem[]).find((i) => i.key === "u0-challenge")!.activityId;
+    const lessonStep = (d!.items as BookItem[]).find((i) => i.key === "u0-lesson")!.stepId;
+    await rewriteItem(id, "u0-challenge", "One speaker only.");
+    await rewriteItem(id, "u0-lesson");
+    await claimBuild(id);
+    await runBuild(id);
+    d = await getImport(id);
+    const it = (d!.items as BookItem[]).find((i) => i.key === "u0-challenge")!;
+    expect(it).toMatchObject({ status: "done", attached: true, note: "" });
+    expect(it.activityId).not.toBe(before);
+    expect(await Activity.exists({ _id: before })).toBeNull();
+    const steps = await Step.find({ unitId: plan.units[0].unitId }).sort({ position: 1 }).lean();
+    expect(steps.map((s) => s.kind)).toEqual(["lesson", "activity", "activity", "challenge", "activity"]);
+    expect(String(steps[3].activityId)).toBe(it.activityId);
+    expect(String(steps[0]._id)).toBe(lessonStep); // the lesson is rewritten in place
+    await Activity.updateOne({ _id: it.activityId }, { status: "ready" });
+    await expect(rewriteItem(id, "u0-challenge")).rejects.toThrow(/Ready/);
   });
 
   it("adds the Talk with Team Ish finale to a chapter imported without it", async () => {

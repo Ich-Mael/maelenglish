@@ -9,10 +9,10 @@ import { can } from "@/lib/admin/permissions";
 import { activityStatuses, isStale, getImport, type BookItem, type StoredPlan } from "@/lib/studio/book";
 import { ACTIVITY_INFO, isActivityType } from "@/lib/lab/types";
 import { AdminForm, Submit } from "@/components/admin/forms";
-import { Card, PageHeader, Pill } from "@/components/admin/ui";
+import { Card, PageHeader, Pill, TextArea } from "@/components/admin/ui";
 import { PageSkeleton } from "@/components/learn/ui";
 import { AutoRefresh } from "@/components/admin/studio/book-import-form";
-import { addFinalesAction, bookAudioAction, buildAction, replanAction, saveSelectionAction } from "../actions";
+import { addFinalesAction, bookAudioAction, buildAction, replanAction, rewriteItemAction } from "../actions";
 import { STATUS_LABEL, STATUS_TONE, usd } from "../status";
 
 export const metadata: Metadata = { title: "Book chapter import" };
@@ -119,7 +119,7 @@ async function ImportPage({ params }: { params: Promise<{ importId: string }> })
       )}
 
       {plan && (
-        <AdminForm action={planning ? buildAction : saveSelectionAction}>
+        <PlanWrap planning={planning}>
           {hidden}
           {planning && <input type="hidden" name="selection" value="1" />}
           <div className="rounded-2xl bg-brand-soft px-4 py-3 text-sm text-brand-deep">
@@ -140,6 +140,19 @@ async function ImportPage({ params }: { params: Promise<{ importId: string }> })
                         <ItemTitle it={it} courseId={courseId} status={statuses.get(it.activityId)} />
                         <span className="block text-xs text-muted-foreground">{it.source}</span>
                         {it.error && <span className="block text-xs font-semibold text-destructive">{it.error}</span>}
+                        {!planning && !running && it.selected && it.status === "done" && statuses.get(it.activityId) !== "ready" && (
+                          <details className="mt-1">
+                            <summary className="cursor-pointer text-xs font-semibold text-primary">Write again</summary>
+                            <AdminForm action={rewriteItemAction} className="mt-2">
+                              {hidden}
+                              <input type="hidden" name="key" value={it.key} />
+                              <TextArea label="What should change? (optional)" name="note" rows={2} placeholder="e.g. One speaker only: the learner leaves a voicemail." />
+                              <div>
+                                <Submit variant="secondary">Write a new version</Submit>
+                              </div>
+                            </AdminForm>
+                          </details>
+                        )}
                       </span>
                     </li>
                   ))}
@@ -163,7 +176,7 @@ async function ImportPage({ params }: { params: Promise<{ importId: string }> })
               <Submit>Write the content</Submit>
             </div>
           )}
-        </AdminForm>
+        </PlanWrap>
       )}
       {planning && (
         <AdminForm action={replanAction}>
@@ -177,6 +190,11 @@ async function ImportPage({ params }: { params: Promise<{ importId: string }> })
       )}
     </div>
   );
+}
+
+/** While planning the plan is the form (ticks + « Write the content »); afterwards a plain block, so each part can have its own form. */
+function PlanWrap({ planning, children }: { planning: boolean; children: React.ReactNode }) {
+  return planning ? <AdminForm action={buildAction}>{children}</AdminForm> : <div className="grid gap-4">{children}</div>;
 }
 
 function ItemIcon({ it, running }: { it: BookItem; running: boolean }) {

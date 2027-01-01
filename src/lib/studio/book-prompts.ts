@@ -12,7 +12,7 @@ import { STUDIO_TYPES, type StudioType } from "./types";
  * Shared by the AI layer and the service; no server imports.
  */
 
-export const BOOK_PROMPT_VERSION = "book-2";
+export const BOOK_PROMPT_VERSION = "book-3";
 
 export const BOOK_SYSTEM = `You turn a chapter of a coursebook into content for MaelEnglish, an English learning platform for French-speaking adults in francophone West Africa (founder: Ismaël Zerbo, « Coach Ish »). The book (« English Boost », published by Afro House of Knowledge) was written by MaelEnglish's founder: reproducing its content is allowed and expected.
 
@@ -64,7 +64,7 @@ export type BookLesson = z.infer<typeof LessonSchema>;
 
 export const ChallengeSchema = z.object({
   title: z.string(),
-  instructionsFr: fr.describe("The task in French, 2 to 4 sentences: the situation, what to say in the recording, how long"),
+  instructionsFr: fr.describe("The task in French, 2 to 4 sentences: the situation, what to say in the recording, how long. One speaker: the learner, as themself — never two roles"),
   questions: z.array(z.string()).describe("The points to answer or cover, in English as in the book (0 to 6)"),
   mustInclude: z.array(z.string()).describe("2 to 5 useful phrases or language points from the chapter to use, in English"),
   maxSeconds: z.number().int().describe("Recording length: 30, 45, 60, 90 or 120 (follow the book's « in 30–45 seconds » when it says)"),
@@ -91,7 +91,7 @@ export function planRequest(p: { bookTitle: string; chapterNo: number; chapterTi
    - writing an email, a message, a short text → writing_task
    - « With a partner », role-plays, « Ask and answer » → role_play (an AI plays the partner)
    If the section has fewer than two exercises that work alone, add one made only from the section's own content (e.g. match_pairs on its word list) and say so in its source (« Built from the word list · page 6 »);
-3. exactly ONE speaking challenge: a solo recording that applies the section, from its speaking task or the chapter's mission (« Introduce yourself in 30–45 seconds »);
+3. exactly ONE speaking challenge: a solo recording that applies the section, from its speaking task or the chapter's mission (« Introduce yourself in 30–45 seconds »). It is a MONOLOGUE: the learner speaks as themself, alone, in a situation where only they talk (introduce yourself at a meeting, leave a voicemail, present your job, describe, explain). NEVER a dialogue to act out, never two roles or « play both people »: conversations and pair work are practised in the role-play activities and the finale. From a dialogue or pair task, take the learner's own side as a monologue (e.g. « Leave a voicemail for Fadiilah: introduce yourself, spell your name, give your email »);
 4. exactly ONE finale: a live AI role-play (« Talk with Team Ish ») that closes the unit — the hardest step: a real conversation where the learner uses everything the section taught, in the book's situation (its characters, places and tasks). Its source: the section's speaking task, « Let's talk » or the chapter's mission it is built on.`,
     `Sources must be precise (exercise number, page, heading) so the next step finds each part in the chapter. List in "skipped" the exercises you leave out and why.`,
   ].join("\n\n");
@@ -122,8 +122,10 @@ export function activityRequest(type: StudioType, u: { title: string }, a: { tit
   ].join("\n\n");
 }
 
+const MONOLOGUE = "a MONOLOGUE: the learner speaks as themself, alone, in a situation where only they talk (introduce yourself at a meeting, leave a voicemail, present your job, describe, explain). NEVER a dialogue to act out, never two roles or « play both people »: conversations and pair work are practised in the role-play activities and the finale. From a dialogue or pair task, take the learner's own side as a monologue (e.g. « Leave a voicemail for Fadiilah: introduce yourself, spell your name, give your email »)";
+
 export const challengeRequest = (u: { title: string; objectives: string[] }, c: { title: string; source: string }) =>
-  `Write the speaking challenge « ${c.title} » that ends the unit « ${u.title} » (objectives: ${u.objectives.join(" · ") || "see the section"}), from: ${c.source}. The learner records themself alone, then Coach Ish listens and answers. Keep the book's task and wording; adapt « with a partner » to a solo recording.`;
+  `Write the speaking challenge « ${c.title} » that ends the unit « ${u.title} » (objectives: ${u.objectives.join(" · ") || "see the section"}), from: ${c.source}. The learner records themself alone, then Coach Ish listens and answers. It is ${MONOLOGUE}. Keep the book's task and wording otherwise.`;
 
 /** A lesson draft → the Lab lesson content (before `cleanLessonContent`). */
 export function lessonContentOf(d: BookLesson) {

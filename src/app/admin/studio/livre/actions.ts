@@ -79,6 +79,21 @@ export async function replanAction(_: State, form: FormData): Promise<State> {
   }
 }
 
+/** « Write again » one part (the AI writes a new version that replaces it in its unit). */
+export async function rewriteItemAction(_: State, form: FormData): Promise<State> {
+  try {
+    const id = String(form.get("importId") ?? "");
+    await importUser(id);
+    await book.rewriteItem(id, String(form.get("key") ?? ""), String(form.get("note") ?? ""));
+    if (!(await book.claimBuild(id))) throw new AdminError("The content is already being written.");
+    after(() => book.runBuild(id));
+    refresh();
+    return { success: "Writing a new version…" };
+  } catch (e) {
+    return { error: errorMessage(e) };
+  }
+}
+
 /** Chapters imported before the finale existed: add a Talk with Team Ish role-play to each unit and write them. */
 export async function addFinalesAction(_: State, form: FormData): Promise<State> {
   try {
