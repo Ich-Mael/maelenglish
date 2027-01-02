@@ -118,3 +118,45 @@ export function parseScripts(pages: PdfItem[][]): { bookTitle: string; tracks: P
  * (« F-A-D-I-I-L-A-H ») become « F, A, D, I, I, L, A, H » so each letter is said clearly.
  */
 export const spokenText = (text: string) => text.replace(/\b[A-Z](?:-[A-Z])+\b/g, (m) => m.split("-").join(", "));
+
+/**
+ * Any other PDF (a dialogue typed in Word, « Name: what they say »): the page texts as lines, top to
+ * bottom (items on the same baseline joined left to right). Headers such as « Track 1.1 » are kept:
+ * staff check the script before creating the dialogue.
+ */
+export function pdfTextLines(pages: PdfItem[][]): string[] {
+  const out: string[] = [];
+  for (const items of pages) {
+    const rows = new Map<number, PdfItem[]>();
+    for (const it of items) {
+      if (!it.str.trim()) continue;
+      const y = Math.round(it.y / 2) * 2;
+      const key = [...rows.keys()].find((k) => Math.abs(k - y) <= 2) ?? y;
+      rows.set(key, [...(rows.get(key) ?? []), it]);
+    }
+    for (const y of [...rows.keys()].sort((a, b) => b - a)) {
+      const text = rows
+        .get(y)!
+        .sort((a, b) => a.x - b.x)
+        .map((i) => i.str.trim())
+        .join(" ")
+        .replace(/\s+([,.;:!?])/g, "$1")
+        .replace(/\s{2,}/g, " ")
+        .trim();
+      if (text) out.push(text);
+    }
+  }
+  return out;
+}
+
+/** Lines that continue the previous turn (no « Name: ») are joined to it; lines before the first turn are dropped when there are turns. */
+export function scriptFromLines(lines: string[]): string {
+  const turn = /^([A-Z][\p{L} .'’-]{0,30}):\s*\S/u;
+  if (!lines.some((l) => turn.test(l))) return lines.join("\n");
+  const out: string[] = [];
+  for (const l of lines) {
+    if (turn.test(l)) out.push(l);
+    else if (out.length && !/^(track|chapter|page|student'?s book)\b/i.test(l)) out[out.length - 1] += ` ${l}`;
+  }
+  return out.join("\n");
+}

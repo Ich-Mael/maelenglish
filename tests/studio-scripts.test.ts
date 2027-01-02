@@ -177,3 +177,20 @@ describe("audio scripts", () => {
     await expect(useTrack(id, "1.1", activityId, staff)).rejects.toThrow(/Ready/);
   });
 });
+
+describe("dialogue script from any PDF", () => {
+  it("joins items on a baseline and wrapped lines into « Name: text » turns", async () => {
+    const { pdfTextLines, scriptFromLines } = await import("@/lib/studio/script-pages");
+    const page = [
+      { str: "A late delivery", x: 50, y: 800 },
+      { str: "Mark:", x: 50, y: 760 },
+      { str: "Hi Awa, it's Mark", x: 90, y: 760.5 },
+      { str: "from Bell Supplies .", x: 50, y: 745 },
+      { str: "Awa: Hello Mark!", x: 50, y: 720 },
+    ];
+    const lines = pdfTextLines([page]);
+    expect(lines).toEqual(["A late delivery", "Mark: Hi Awa, it's Mark", "from Bell Supplies.", "Awa: Hello Mark!"]);
+    expect(scriptFromLines(lines)).toBe("Mark: Hi Awa, it's Mark from Bell Supplies.\nAwa: Hello Mark!");
+    expect(scriptFromLines(["Just some text", "more"])).toBe("Just some text\nmore");
+  });
+});

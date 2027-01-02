@@ -13,6 +13,7 @@ import { usage } from "@/lib/studio/service";
 import { AdminForm, Submit } from "@/components/admin/forms";
 import { Card, EmptyState, Input, PageHeader, Pill, Select, TextArea, fmtDate } from "@/components/admin/ui";
 import { PageSkeleton } from "@/components/learn/ui";
+import { DialogueScriptFields } from "@/components/admin/studio/dialogue-script-fields";
 import { createDialogueAction, writeDialogueAction } from "./actions";
 
 export const metadata: Metadata = { title: "Dialogues · Lab" };
@@ -61,14 +62,13 @@ async function Dialogues() {
           </AdminForm>
         </Card>
 
-        <Card title="Write it yourself" description="Paste or type the script: one line per turn, « Name: what they say ».">
+        <Card title="Write it yourself" description="Paste or type the script, or fill it from a PDF: one line per turn, « Name: what they say ».">
           <AdminForm action={createDialogueAction}>
-            <div className="grid gap-3 sm:grid-cols-[3fr_1fr]">
-              <Input label="Title" name="title" required placeholder="A late delivery" />
+            <DialogueScriptFields />
+            <div className="grid gap-3 sm:grid-cols-[1fr_3fr]">
               <Select label="Level" name="level" defaultValue="" options={levels} />
+              <TextArea label="Situation (French, optional)" name="situation" rows={2} placeholder="Awa, responsable de bureau, reçoit l'appel d'un fournisseur américain." />
             </div>
-            <TextArea label="Situation (French, optional)" name="situation" rows={2} placeholder="Awa, responsable de bureau, reçoit l'appel d'un fournisseur américain." />
-            <TextArea label="Script" name="lines" rows={7} placeholder={"Mark: Hi Awa, it's Mark from Bell Supplies.\nAwa: Hello Mark! How can I help you?"} />
             <div>
               <Submit variant="secondary">
                 <PenLine className="size-4" aria-hidden /> Create the dialogue

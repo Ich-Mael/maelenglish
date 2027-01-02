@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
-import { BookOpen, ChevronDown, FlaskConical, Headphones, Mail, MessagesSquare, Mic, Plus, Puzzle, Search, Speech, type LucideIcon } from "lucide-react";
+import { AudioLines, BookOpen, ChevronDown, FlaskConical, Headphones, Mail, MessagesSquare, Mic, Plus, Puzzle, Search, Speech, type LucideIcon } from "lucide-react";
 import { actorOf, requireStaff } from "@/lib/admin/context";
 import { can } from "@/lib/admin/permissions";
 import { listActivities } from "@/lib/lab/service";
@@ -67,6 +67,20 @@ async function Lab({ searchParams }: { searchParams: Promise<Record<string, stri
           </li>
         ))}
       </ul>
+
+      {/* Audio dialogues (owner 2027-01-01): made here, then used in listening activities. */}
+      <Link href="/admin/labo/dialogues" className="group flex flex-wrap items-center gap-4 rounded-3xl border-2 border-primary/25 bg-brand-soft p-4 transition hover:border-primary/60 sm:p-5">
+        <span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-primary text-white">
+          <AudioLines className="size-6" aria-hidden />
+        </span>
+        <span className="grid min-w-0 flex-1 gap-0.5">
+          <span className="font-heading text-lg font-extrabold text-brand-deep">Audio dialogues</span>
+          <span className="text-sm text-ink/80">Write a dialogue yourself or with the AI, give each character an ElevenLabs voice, generate the audio, then turn it into a listening activity.</span>
+        </span>
+        <span className="inline-flex h-10 items-center gap-2 rounded-xl bg-primary px-4 text-sm font-semibold text-white group-hover:brightness-110">
+          <Plus className="size-4" aria-hidden /> Create a dialogue
+        </span>
+      </Link>
 
       {/* The two speaking features side by side: Talk with Team Ish (flagship, first) and the unit challenge. */}
       <div className="grid gap-4 lg:grid-cols-2">
