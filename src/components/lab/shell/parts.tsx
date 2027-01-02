@@ -200,7 +200,7 @@ export function ResultsScreen({
               Continue <ArrowRight className="size-4" aria-hidden />
             </button>
             <button type="button" onClick={onRetry} className="inline-flex h-12 items-center justify-center gap-2 rounded-2xl border-2 border-white/50 px-6 font-semibold">
-              <RotateCcw className="size-4" aria-hidden /> Start again
+              <RotateCcw className="size-4" aria-hidden /> Try again
             </button>
           </div>
         )}

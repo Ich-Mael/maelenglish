@@ -6,18 +6,19 @@ import { ListChecks } from "lucide-react";
 import { submitLabAttempt } from "@/app/(app)/learn-actions";
 import { pushReward } from "@/components/gamify/reward-store";
 import { playSound } from "@/components/gamify/sound";
-import { checkItem, gradeActivity } from "@/lib/lab/grade";
+import { gradeActivity } from "@/lib/lab/grade";
 import { starsFor } from "@/lib/lab/meta";
 import type { McqContent, McqQuestion } from "@/lib/lab/types";
-import { useExercise } from "../shell/use-exercise";
-import { CheckBar, ExerciseHeader, FeedbackPanel, ResultsScreen, type ExerciseMeta } from "../shell/parts";
+import { useQuiz, QuizBar, QuizCorrections, type Correction } from "../shell/quiz";
+import { ExerciseHeader, ResultsScreen, type ExerciseMeta } from "../shell/parts";
 import { ChoiceCards } from "../ui/choice-cards";
 import { reshuffle, seededOrder } from "../shell/shuffle";
 
 /*
  * Multiple choice (owner request 2026-12-16): one question per screen, its answers in a shuffled
- * order (seeded by question and round: the same on the server and in the browser), « Vérifier »,
- * the right answer and the French explanation. The results list the questions to review.
+ * order (seeded by question and round: the same on the server and in the browser). The learner
+ * answers everything without feedback, then the results give each correction with the French
+ * explanation (owner 2027-01-02, `shell/quiz.tsx`); « Try again » reshuffles questions and answers.
  * Checked here, the server recomputes the score (`submitLabAttempt`). `preview` (Lab page): graded locally.
  */
 
@@ -72,58 +73,52 @@ export function McqPlayer({
   const router = useRouter();
   const [questions, setQuestions] = useState(content.questions);
   const [round, setRound] = useState(0);
-  const ex = useExercise<string>(questions.map((q) => q.id));
+  const quiz = useQuiz(questions.map((q) => q.id));
   const [result, setResult] = useState<Result | null>(null);
   const [timeS, setTimeS] = useState(0);
   const [error, setError] = useState("");
   const [pending, start] = useTransition();
 
   const meta: ExerciseMeta = { title, typeLabel: "Multiple choice", icon: ListChecks, level, skills, instructions: instructions || "Choose the right answer." };
-  const q = questions[ex.index];
-  const revealed = ex.phase === "feedback";
+  const q = questions[quiz.index];
   const optionsOf = (x: McqQuestion) => seededOrder(x.options.length, `${x.id}:${round}`).map((k) => x.options[k]);
-  const rightText = (x: McqQuestion) => x.options.find((o) => o.id === x.correctOptionId)?.text ?? "";
-
-  const onCheck = () => {
-    const ok = checkItem("mcq", content, q.id, ex.answer);
-    playSound(ok ? "correct" : "wrong");
-    ex.check(ok);
-  };
+  const textOf = (x: McqQuestion, id: string | undefined) => x.options.find((o) => o.id === id)?.text ?? "";
 
   const finish = () => {
-    const answers = { ...ex.firstTry };
-    const timeSpentS = ex.elapsedS();
+    const answers = { ...quiz.answers };
+    const timeSpentS = quiz.elapsedS();
     setTimeS(timeSpentS);
+    const show = (r: Result) => {
+      const right = r.items.filter((i) => i.correct).length;
+      playSound(right === r.items.length ? "complete" : right ? "correct" : "wrong");
+      setResult(r);
+      quiz.finish();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    };
     if (preview || !courseId || !stepId) {
       const g = gradeActivity("mcq", content, answers);
-      setResult({ score: g.score, stars: starsFor(g.score), items: g.items });
-      ex.next();
-      return;
+      return show({ score: g.score, stars: starsFor(g.score), items: g.items });
     }
     setError("");
     start(async () => {
       const r = await submitLabAttempt(courseId, stepId, { answers, timeSpentS });
       if (!r.ok) return setError(r.error);
       pushReward(r.result.reward);
-      setResult({ ...r.result, xp: r.result.reward?.xpGained });
-      ex.next();
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      show({ ...r.result, xp: r.result.reward?.xpGained });
     });
   };
 
   const restart = () => {
     setQuestions((cur) => reshuffle(content.questions, cur));
     setRound((n) => n + 1);
-    ex.restart();
+    quiz.restart();
     setResult(null);
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  if (ex.phase === "done" && result) {
-    const review = result.items
-      .filter((i) => !i.correct)
-      .map((i) => questions.find((x) => x.id === i.id)!)
-      .map((x) => ({ title: x.text, answer: rightText(x) }));
+  if (quiz.done && result) {
+    const correctIds = new Set(result.items.filter((i) => i.correct).map((i) => i.id));
+    const corrections: Correction[] = questions.map((x) => ({ id: x.id, question: x.text.replace(/_{2,}/g, "___"), given: textOf(x, quiz.answers[x.id]), right: textOf(x, x.correctOptionId), correct: correctIds.has(x.id), explanation: x.explanation }));
     return (
       <div className="mx-auto grid max-w-2xl gap-5">
         <ExerciseHeader meta={meta} courseHref={courseHref} index={questions.length} total={questions.length} done />
@@ -133,30 +128,35 @@ export function McqPlayer({
           timeS={timeS}
           xp={result.xp}
           bestScore={result.bestScore}
-          review={review}
+          review={[]}
           maelTip={maelTip}
           preview={preview}
           passScore={passScore}
           lessonHref={lessonHref}
           onRetry={restart}
           onContinue={() => router.push(nextHref)}
-        />
+        >
+          <QuizCorrections items={corrections} />
+        </ResultsScreen>
       </div>
     );
   }
 
   return (
     <div className="mx-auto grid max-w-2xl gap-4">
-      <ExerciseHeader meta={meta} courseHref={courseHref} index={ex.index} total={questions.length} />
+      <ExerciseHeader meta={meta} courseHref={courseHref} index={quiz.index} total={questions.length} />
       <section className="grid gap-3 rounded-3xl border-2 border-border bg-card p-4 sm:p-5">
-        <p className="text-xs font-bold tracking-wide text-muted-foreground uppercase">
-          Question {ex.index + 1} of {questions.length}
+        <p className="flex items-center justify-between gap-2 text-xs font-bold tracking-wide text-muted-foreground uppercase">
+          <span>
+            Question {quiz.index + 1} of {questions.length}
+          </span>
+          <span className="normal-case">{quiz.answeredCount} answered</span>
         </p>
         <QuestionText text={q.text} id={`q-${q.id}`} />
         <div lang="en">
-          <ChoiceCards key={`${q.id}:${round}`} options={optionsOf(q)} value={ex.answer} onChange={(id) => !readOnly && ex.setAnswer(id)} reveal={revealed ? { correctId: q.correctOptionId } : null} labelledBy={`q-${q.id}`} />
+          <ChoiceCards key={`${q.id}:${round}`} options={optionsOf(q)} value={quiz.answer} onChange={(id) => !readOnly && quiz.choose(id)} reveal={null} labelledBy={`q-${q.id}`} />
         </div>
-        {revealed && ex.correct !== null && <FeedbackPanel correct={ex.correct} answer={rightText(q)} explanation={q.explanation} />}
+        {quiz.isLast && quiz.answeredCount < questions.length && <p className="text-sm text-muted-foreground">Answer every question to see your results (use « Previous » to go back).</p>}
       </section>
       {error && (
         <p role="alert" className="text-sm font-semibold text-coral-dark">
@@ -166,7 +166,7 @@ export function McqPlayer({
       {readOnly ? (
         <p className="text-sm text-muted-foreground">Course completed: you can still view the activity, but nothing is saved any more.</p>
       ) : (
-        <CheckBar phase={revealed ? "feedback" : "answer"} canCheck={ex.answer !== undefined} correct={ex.correct} isLast={ex.isLast} pending={pending} onCheck={onCheck} onRetry={ex.retry} onNext={ex.isLast ? finish : ex.next} />
+        <QuizBar index={quiz.index} isLast={quiz.isLast} canNext={quiz.answer !== undefined} allAnswered={quiz.answeredCount === questions.length} pending={pending} onPrev={quiz.prev} onNext={quiz.next} onFinish={finish} />
       )}
     </div>
   );
