@@ -13,6 +13,7 @@ import { AdminForm, Submit } from "@/components/admin/forms";
 import { Card, PageHeader, Pill, Select, TextArea } from "@/components/admin/ui";
 import { PageSkeleton } from "@/components/learn/ui";
 import { AutoRefresh } from "@/components/admin/studio/book-import-form";
+import { VoiceSelect } from "@/components/admin/studio/voice-select";
 import { ScriptsImportForm } from "@/components/admin/studio/scripts-import-form";
 import { generateAllAction, generateTrackAction, saveTrackAction, saveVoicesAction, useTrackAction } from "../actions";
 import { usd } from "../../livre/status";
@@ -48,6 +49,7 @@ async function ScriptPage({ params }: { params: Promise<{ scriptId: string }> })
     Promise.all(d.tracks.map((t) => (t.mediaId ? contentMediaUrl(String(t.mediaId)) : Promise.resolve(null)))),
   ]);
   const people = characters(d);
+  const choices = voices.map((v) => ({ id: v.id, name: v.name, accent: v.accent, gender: v.gender, previewUrl: v.previewUrl }));
   const voiceOf = (n: string) => d.voices.find((v) => v.name === n);
   const queued = d.tracks.some((t) => t.status === "queued");
   const done = d.tracks.filter((t) => t.mediaId && t.audioHash === trackHash(t, d.voices)).length;
@@ -73,12 +75,7 @@ async function ScriptPage({ params }: { params: Promise<{ scriptId: string }> })
               return (
                 <div key={n} className="grid gap-1 rounded-xl border border-border p-3">
                   <input type="hidden" name="character" value={n} />
-                  <Select
-                    label={`${n} · ${d.tracks.filter((t) => t.lines.some((l) => l.speaker === n)).length} track(s)`}
-                    name={`voice_${n}`}
-                    defaultValue={v?.voiceId ? `${v.voiceId}|${v.voiceName}` : ""}
-                    options={[{ value: "", label: "— choose —" }, ...voices.map((x) => ({ value: `${x.id}|${x.name}`, label: `${x.name}${x.accent ? ` · ${x.accent}` : ""}${x.gender ? ` · ${x.gender}` : ""}` }))]}
-                  />
+                  <VoiceSelect label={`${n} · ${d.tracks.filter((t) => t.lines.some((l) => l.speaker === n)).length} track(s)`} name={`voice_${n}`} defaultValue={v?.voiceId ? `${v.voiceId}|${v.voiceName}` : ""} voices={choices} />
                 </div>
               );
             })}

@@ -1,6 +1,7 @@
 "use server";
 
 import { after } from "next/server";
+import { redirect } from "next/navigation";
 import { refresh } from "next/cache";
 import { actorOf, courseFor, staffOrThrow } from "@/lib/admin/context";
 import { can } from "@/lib/admin/permissions";
@@ -124,4 +125,16 @@ export async function bookAudioAction(_: State, form: FormData): Promise<State> 
   } catch (e) {
     return { error: errorMessage(e) };
   }
+}
+
+/** Deletes the import (record only, or with the module and draft activities it wrote). */
+export async function deleteImportAction(_: State, form: FormData): Promise<State> {
+  try {
+    const id = String(form.get("importId") ?? "");
+    await importUser(id);
+    await book.deleteImport(id, form.get("withContent") === "1");
+  } catch (e) {
+    return { error: errorMessage(e) };
+  }
+  redirect("/admin/studio/livre");
 }

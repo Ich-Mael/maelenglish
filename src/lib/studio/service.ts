@@ -77,12 +77,12 @@ export async function usage(now = new Date()) {
   return { today, limit: dailyLimit(), monthCostMicros: month[0]?.cost ?? 0, monthRuns: month[0]?.runs ?? 0 };
 }
 
-async function assertUnderLimit(now: Date) {
+export async function assertUnderLimit(now: Date) {
   const { today, limit } = await usage(now);
   if (today >= limit) throw new StudioError(`The Studio's daily limit is reached (${limit} AI runs today). It resets tomorrow; an admin can raise STUDIO_DAILY_GENERATION_LIMIT.`);
 }
 
-export async function logRun(r: { kind: "generate" | "checks" | "revise" | "variant" | "book"; activityId: string | null; userId: string; charterVersion: number; input?: unknown; calls: StudioCall[]; ok?: boolean; error?: string }, now: Date) {
+export async function logRun(r: { kind: "generate" | "checks" | "revise" | "variant" | "book" | "dialogue"; activityId: string | null; userId: string; charterVersion: number; input?: unknown; calls: StudioCall[]; ok?: boolean; error?: string }, now: Date) {
   const day = dayKey(now);
   const cost = r.calls.reduce((n, c) => n + c.costMicros, 0);
   await StudioRun.create({ ...r, activityId: r.activityId ? new Types.ObjectId(r.activityId) : null, userId: new Types.ObjectId(r.userId), promptVersion: PROMPT_VERSION, costMicros: cost, day, month: day.slice(0, 7) });

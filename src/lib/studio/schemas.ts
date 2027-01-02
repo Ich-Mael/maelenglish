@@ -613,7 +613,7 @@ export function mergeLab(type: StudioType, old: { content: unknown; studio: Part
       break;
     case "role_play":
       keepRich("situation");
-      Object.assign(c, { voiceId: o.voiceId ?? "", voiceName: o.voiceName ?? "", briefAudioMediaId: o.briefAudioMediaId ?? "", images: o.images ?? [] });
+      Object.assign(c, { voiceId: o.voiceId ?? "", voiceName: o.voiceName ?? "", briefAudioMediaId: o.briefAudioMediaId ?? "", images: o.images ?? [], partnerPhotoMediaId: o.partnerPhotoMediaId ?? "", ambientMediaId: o.ambientMediaId ?? "", ambientPrompt: o.ambientPrompt ?? "", ambientLevel: o.ambientLevel ?? 2 });
       break;
   }
   return { content: c, speakers, script: lab.script, questionLines: lab.questionLines ?? [], lineTimes, audioHash };

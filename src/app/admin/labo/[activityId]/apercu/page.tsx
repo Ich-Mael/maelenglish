@@ -21,6 +21,7 @@ import { RepeatPlayer } from "@/components/lab/players/repeat-player";
 import { WritingPlayer } from "@/components/lab/players/writing-player";
 import { DictationPlayer } from "@/components/lab/players/dictation-player";
 import { RolePlayPlayer } from "@/components/conversation/role-play-player";
+import { callMedia } from "@/lib/conversation/call-media";
 import { publicBrief } from "@/lib/conversation/queries";
 import { conversationEngine } from "@/lib/ai";
 import { RichText } from "@/components/learn/rich-text";
@@ -112,13 +113,12 @@ async function Preview({ params }: { params: Promise<{ activityId: string }> }) 
     );
   } else if (type === "role_play") {
     const rc = a.content as RolePlayContent;
-    const briefAudioUrl = rc.briefAudioMediaId ? await contentMediaUrl(rc.briefAudioMediaId).catch(() => null) : null;
-    const images = (await Promise.all((rc.images ?? []).map(async (im) => ({ url: await contentMediaUrl(im.mediaId).catch(() => null), caption: im.caption })))).filter((x): x is { url: string; caption: string } => !!x.url);
+    const media = await callMedia(rc, contentMediaUrl);
     body = (
       <div className="mx-auto w-full max-w-5xl">
         <RolePlayPlayer
-          briefAudioUrl={briefAudioUrl}
-          images={images} preview activityId={String(a._id)} title={a.title} level={a.level ?? ""} situation={rc.situation ? <RichText lang="fr">{rc.situation}</RichText> : null} brief={publicBrief(rc)} available={conversationEngine() !== null} minutesLeft={null} courseHref={back} />
+          {...media}
+          preview activityId={String(a._id)} title={a.title} level={a.level ?? ""} situation={rc.situation ? <RichText lang="fr">{rc.situation}</RichText> : null} brief={publicBrief(rc)} available={conversationEngine() !== null} minutesLeft={null} courseHref={back} />
       </div>
     );
   } else if (type === "writing_task") {

@@ -16,6 +16,7 @@ import { User } from "@/models";
 import { coachLabel } from "@/lib/coach-name";
 import { activityPlayer } from "@/components/learn/step-pages";
 import { RolePlayPlayer } from "@/components/conversation/role-play-player";
+import { callMedia } from "@/lib/conversation/call-media";
 import { ChallengePrompt } from "@/components/learn/challenge-prompt";
 import { CoachFeedback } from "@/components/learn/coach-feedback";
 import { RichText } from "@/components/learn/rich-text";
@@ -70,16 +71,15 @@ async function Task({ params }: P) {
 
   if (t.task.kind === "roleplay") {
     const c = a.content as RolePlayContent;
-    const [state, attempts, briefAudioUrl] = await Promise.all([partnerState(me), attemptsOn(me.id, String(a._id)), url(c.briefAudioMediaId)]);
-    const images = (await Promise.all((c.images ?? []).map(async (im) => ({ url: await url(im.mediaId), caption: im.caption })))).filter((x): x is { url: string; caption: string } => !!x.url);
+    const [state, attempts, media] = await Promise.all([partnerState(me), attemptsOn(me.id, String(a._id)), callMedia(c, url)]);
     return (
       <div className="mx-auto grid max-w-5xl gap-4">
         {header}
         <RolePlayPlayer
           coachingTaskId={taskId}
           preview={t.role === "coach"}
-          briefAudioUrl={briefAudioUrl}
-          images={images}
+          {...media}
+          learnerPhotoUrl={me.avatarUrl}
           activityId={String(a._id)}
           title={a.title}
           level={a.level ?? ""}

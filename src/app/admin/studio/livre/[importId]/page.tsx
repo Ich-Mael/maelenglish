@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
-import { AlertTriangle, BookOpen, Check, CircleDashed, Loader2, MessagesSquare, Mic, X } from "lucide-react";
+import { AlertTriangle, BookOpen, Check, CircleDashed, Loader2, MessagesSquare, Mic, Trash2, X } from "lucide-react";
 import { actorOf, courseFor, requireStaff } from "@/lib/admin/context";
 import { can } from "@/lib/admin/permissions";
 import { activityStatuses, isStale, getImport, type BookItem, type StoredPlan } from "@/lib/studio/book";
@@ -12,7 +12,7 @@ import { AdminForm, Submit } from "@/components/admin/forms";
 import { Card, PageHeader, Pill, TextArea } from "@/components/admin/ui";
 import { PageSkeleton } from "@/components/learn/ui";
 import { AutoRefresh } from "@/components/admin/studio/book-import-form";
-import { addFinalesAction, bookAudioAction, buildAction, replanAction, rewriteItemAction } from "../actions";
+import { addFinalesAction, bookAudioAction, buildAction, deleteImportAction, replanAction, rewriteItemAction } from "../actions";
 import { STATUS_LABEL, STATUS_TONE, usd } from "../status";
 
 export const metadata: Metadata = { title: "Book chapter import" };
@@ -187,6 +187,33 @@ async function ImportPage({ params }: { params: Promise<{ importId: string }> })
             </Submit>
           </div>
         </AdminForm>
+      )}
+      {!running && (
+        <div id="delete" className="scroll-mt-24">
+          <Card title="Delete this import">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <AdminForm action={deleteImportAction}>
+                {hidden}
+                <p className="text-sm text-muted-foreground">Removes it from the list of imports. The module, its units, lessons and activities stay in the course, as they are.</p>
+                <div>
+                  <Submit variant="secondary" confirm="Remove this import from the list? What it wrote stays in the course.">
+                    <Trash2 className="size-4" aria-hidden /> Remove from the list
+                  </Submit>
+                </div>
+              </AdminForm>
+              <AdminForm action={deleteImportAction}>
+                {hidden}
+                <input type="hidden" name="withContent" value="1" />
+                <p className="text-sm text-muted-foreground">Also deletes what it wrote: the module (units, lessons, steps) and its Lab activities not used elsewhere. Refused once any of it is live (an activity « Ready », or learners who worked in the module).</p>
+                <div>
+                  <Submit variant="danger" confirm="Delete this import AND the module and draft activities it wrote? This can't be undone.">
+                    <Trash2 className="size-4" aria-hidden /> Delete with what it wrote
+                  </Submit>
+                </div>
+              </AdminForm>
+            </div>
+          </Card>
+        </div>
       )}
     </div>
   );

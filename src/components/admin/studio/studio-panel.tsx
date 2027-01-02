@@ -8,6 +8,7 @@ import { ACCENTS, ACCENT_LABEL, REVISE_ACTIONS, REVISE_LABEL, STEP_LABEL, isStud
 import { Card, Input, Select, TextArea } from "@/components/admin/ui";
 import { AdminForm, Submit } from "@/components/admin/forms";
 import { applyFixAction, generateAudioAction, ignoreAction, recheckAction, restoreAction, reviseAction, saveContextAction, saveScriptAction, saveSpeakersAction, variantAction } from "@/app/admin/studio/actions";
+import { VoiceSelect } from "@/components/admin/studio/voice-select";
 import { cn } from "cn";
 
 /**
@@ -149,12 +150,7 @@ export async function StudioPanel({ activity }: { activity: ActivityDoc }) {
                     </p>
                     <Select label="Accent" name={`accent_${s.name}`} defaultValue={s.accent} options={ACCENTS.map((a) => ({ value: a, label: ACCENT_LABEL[a] }))} />
                     <div className="grid gap-1">
-                      <Select
-                        label="Voice"
-                        name={`voice_${s.name}`}
-                        defaultValue={s.voiceId ? `${s.voiceId}|${s.voiceName}` : ""}
-                        options={[{ value: "", label: "— choose —" }, ...voices.map((v) => ({ value: `${v.id}|${v.name}`, label: `${v.name}${v.accent ? ` · ${v.accent}` : ""}${v.gender ? ` · ${v.gender}` : ""}` }))]}
-                      />
+                      <VoiceSelect label="Voice" name={`voice_${s.name}`} defaultValue={s.voiceId ? `${s.voiceId}|${s.voiceName}` : ""} voices={voices.map((v) => ({ id: v.id, name: v.name, accent: v.accent, gender: v.gender, previewUrl: v.previewUrl }))} />
                       {s.match === "none" && <span className="text-xs font-semibold text-coral-dark">No {ACCENT_LABEL[s.accent]} voice in your ElevenLabs account: pick the closest one yourself (or add one in ElevenLabs).</span>}
                       {s.match === "accent" && <span className="text-xs text-muted-foreground">Suggested from the accent: save to keep it.</span>}
                     </div>

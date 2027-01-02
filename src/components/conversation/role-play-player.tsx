@@ -58,6 +58,9 @@ export function RolePlayPlayer({
   onContinueAnyway,
   briefAudioUrl = null,
   images = [],
+  ambient = null,
+  partnerPhotoUrl = null,
+  learnerPhotoUrl = null,
   coachingTaskId,
 }: {
   activityId: string;
@@ -93,11 +96,18 @@ export function RolePlayPlayer({
   briefAudioUrl?: string | null;
   /** Pictures the learner has in front of them (map, menu, slides…): a carousel before and during the call. */
   images?: CallImage[];
+  /** The place's background sound, looped quietly during the call. */
+  ambient?: { url: string; volume: number } | null;
+  /** Headshot of the person the AI plays (the role-play's), instead of Coach Ish. */
+  partnerPhotoUrl?: string | null;
+  /** The learner's profile photo, shown as « You » on the call. */
+  learnerPhotoUrl?: string | null;
 }) {
   const [phase, setPhase] = useState<Phase>({ kind: "brief" });
   const [difficulty, setDifficulty] = useState(brief.difficulty);
   const [error, setError] = useState("");
   const [pending, start] = useTransition();
+  const face = partner?.avatarSrc ?? partnerPhotoUrl ?? undefined;
   const aiName = partner?.name || brief.aiRole.replace(/^(an?|the)\s+/i, "").split(/\s+(at|in|of|from|for)\s+/i)[0].slice(0, 40) || "Partner";
 
   const begin = () => {
@@ -130,20 +140,19 @@ export function RolePlayPlayer({
   if (phase.kind === "call") {
     return (
       <div className="mx-auto grid w-full max-w-2xl gap-3">
-        <Header title={title} level={level} courseHref={courseHref} />
         <LiveCall
+          scene={{ title, images, ambient, learnerPhotoUrl }}
           sessionId={phase.sessionId}
           signedUrl={phase.signedUrl}
           limitS={phase.limitS}
           aiName={aiName}
-          avatarSrc={partner?.avatarSrc ?? PARTNER_AVATAR.src}
+          avatarSrc={face ?? PARTNER_AVATAR.src}
           monthLeftS={minutesLeft !== null ? minutesLeft * 60 : null}
           onEnded={(_reason, err) => {
             if (err) setError(err);
             void finish(phase.sessionId);
           }}
         />
-        {images.length ? <ImageCarousel images={images} className="rounded-3xl border border-border bg-card p-3" /> : null}
       </div>
     );
   }
@@ -165,7 +174,7 @@ export function RolePlayPlayer({
               <span className="relative">
                 <span className="absolute -inset-2 animate-spin rounded-full border-4 border-primary/20 border-t-primary motion-reduce:animate-none" aria-hidden />
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={partner?.avatarSrc ?? PARTNER_AVATAR.small} alt="" width={96} height={96} className="size-24 rounded-full object-cover" />
+                <img src={face ?? PARTNER_AVATAR.small} alt="" width={96} height={96} className="size-24 rounded-full object-cover" />
               </span>
               <p className="font-heading text-lg font-extrabold text-brand-deep">Preparing your debrief…</p>
               <p className="text-sm text-muted-foreground">About 20 seconds: your coach is reading the conversation.</p>
@@ -262,7 +271,7 @@ export function RolePlayPlayer({
             </p>
           </div>
           <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
-            <PartnerAvatar size="lg" src={partner?.avatarSrc} />
+            <PartnerAvatar size="lg" src={face} />
             <div className="grid min-w-0 gap-2">
               <h1 className="text-3xl leading-tight font-extrabold sm:text-4xl">{title}</h1>
               <p className="flex flex-wrap gap-1.5 text-xs font-bold">

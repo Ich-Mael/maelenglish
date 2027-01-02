@@ -52,6 +52,9 @@ async function BookImports() {
                   <span className="ml-auto text-muted-foreground tabular-nums">
                     {fmtDate(d.createdAt)} · {usd(d.costMicros ?? 0)}
                   </span>
+                  <Link href={`/admin/studio/livre/${d._id}#delete`} className="text-xs font-semibold text-destructive hover:underline">
+                    Delete…
+                  </Link>
                 </li>
               );
             })}

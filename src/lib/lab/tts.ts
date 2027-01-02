@@ -1,6 +1,6 @@
 import { Types } from "mongoose";
 import { Media } from "@/models";
-import { elevenTts, isElevenLabsConfigured } from "@/lib/ai/elevenlabs";
+import { elevenSoundEffect, elevenTts, isElevenLabsConfigured } from "@/lib/ai/elevenlabs";
 import { recordUsage } from "@/lib/ai/metering";
 import { hitRateLimit } from "@/lib/auth/service";
 import { storageKey, visibilityFor } from "@/lib/media-rules";
@@ -39,4 +39,32 @@ export async function generateModelAudio(staffId: string, rawText: string, voice
   await Media.create({ _id, ownerId: new Types.ObjectId(staffId), kind: "model-audio", key, mime: audio.mime, size: audio.data.length, durationS, status: "ready", visibility: visibilityFor("model-audio") });
   await recordUsage(staffId, { kind: "tts", feature: "lab_audio", provider: "elevenlabs", costMicros: text.length * MICROS_PER_CHAR }).catch(() => {});
   return { mediaId: String(_id), url: await signedReadUrl(key), durationS };
+}
+
+/**
+ * A role-play's background sound (owner request 2027-01-02: « the market should sound like the
+ * market »): ElevenLabs sound effects, a 30 s seamless loop stored as Media « model-audio » owned by
+ * the staff member. Rough cost: 40 credits a second (~$0.0012).
+ */
+export async function generateAmbient(staffId: string, rawPrompt: string) {
+  const prompt = String(rawPrompt ?? "").replace(/\s+/g, " ").trim();
+  if (prompt.length < 8) throw new LabTtsError("Describe the sound of the place first (e.g. « busy open-air market in Ouagadougou, sellers calling, mopeds »).");
+  if (prompt.length > 450) throw new LabTtsError("Too long: 450 characters at most.");
+  if (!isElevenLabsConfigured()) throw new LabTtsError("ElevenLabs isn't configured (ELEVENLABS_API_KEY).");
+  const rl = await hitRateLimit(`lab-ambient:${staffId}`, 30, 3600_000);
+  if (!rl.allowed) throw new LabTtsError("Many background sounds this hour: try again a little later.");
+  const durationS = 30;
+  let data: Uint8Array;
+  try {
+    data = await elevenSoundEffect(prompt, durationS);
+  } catch (e) {
+    console.error("[lab ambient]", e);
+    throw new LabTtsError("ElevenLabs didn't make the sound: try again, or describe it differently.");
+  }
+  const _id = new Types.ObjectId();
+  const key = storageKey("model-audio", String(_id), "mp3");
+  await putObject(key, data, "audio/mpeg");
+  await Media.create({ _id, ownerId: new Types.ObjectId(staffId), kind: "model-audio", key, mime: "audio/mpeg", size: data.length, durationS: Math.round((data.length / 8000) * 10) / 10, status: "ready", visibility: visibilityFor("model-audio") });
+  await recordUsage(staffId, { kind: "tts", feature: "lab_audio", provider: "elevenlabs", costMicros: durationS * 1200 }).catch(() => {});
+  return { mediaId: String(_id), url: await signedReadUrl(key) };
 }

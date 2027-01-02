@@ -6,6 +6,7 @@ import { AiNotConfiguredError } from "@/lib/ai/types";
 import { CEFR_LEVELS } from "@/lib/lab/meta";
 import { GENERATE_SYSTEM, REVIEW_SYSTEM, SOLVE_SYSTEM } from "./prompts";
 import { BOOK_SYSTEM, fakeBookOutput } from "./book-prompts";
+import { DIALOGUE_SYSTEM, DialogueSchema, fakeDialogue, type DialogueDraft, type DialogueRequest } from "./dialogue-prompts";
 import { OUTPUT, type Draft } from "./schemas";
 import type { StudioType } from "./types";
 
@@ -44,6 +45,8 @@ export interface StudioAi {
    * book-challenge or book-activity:<type>; the chapter's text is sent with every step (cached).
    */
   book<S extends z.ZodType>(input: { step: string; schema: S; chapter: string; request: string }): Promise<{ out: z.infer<S>; call: StudioCall }>;
+  /** A standalone Lab dialogue (src/lib/studio/dialogues.ts), following the charter. */
+  dialogue(input: { charter: string; request: string; params: DialogueRequest }): Promise<{ out: DialogueDraft; call: StudioCall }>;
 }
 
 export class StudioAiError extends Error {}
@@ -101,6 +104,10 @@ export class ClaudeStudioAi implements StudioAi {
     ];
     return this.call(input.step, input.schema, system, input.request, input.step === "book-plan" ? "high" : "medium");
   }
+
+  async dialogue(input: { charter: string; request: string }) {
+    return this.parse("dialogue", DialogueSchema, DIALOGUE_SYSTEM, input.charter, input.request, "medium");
+  }
 }
 
 const zero = (step: string): StudioCall => ({ step, model: "fake", inputTokens: 0, outputTokens: 0, costMicros: 0 });
@@ -149,6 +156,9 @@ export class FakeStudioAi implements StudioAi {
     const type = step.startsWith("book-activity:") ? (step.slice(14) as StudioType) : null;
     const out = type ? (await this.generate({ type, request: "Number of items: 4" })).draft : fakeBookOutput(step);
     return { out: out as z.infer<S>, call: zero(step) };
+  }
+  async dialogue({ params }: { params: DialogueRequest }) {
+    return { out: fakeDialogue(params), call: zero("dialogue") };
   }
 }
 

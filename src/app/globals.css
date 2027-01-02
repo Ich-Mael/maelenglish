@@ -390,7 +390,11 @@ li:first-child > span > .hero-scene-bar { transform: scaleX(1); }
 .partner-ring { transform: scale(calc(1 + var(--out) * 0.18)); opacity: calc(0.15 + var(--out) * 0.85); }
 .partner-ring-2 { transform: scale(calc(1.04 + var(--out) * 0.28)); opacity: calc(var(--out) * 0.6); }
 .partner-mic { transform: scale(calc(1 + var(--in) * 0.5)); opacity: calc(0.25 + var(--in) * 0.75); }
+/* The call's background picture drifts very slowly (a living scene, not a still). */
+@keyframes call-drift { from { transform: scale(1.04) translate3d(-1%, 0, 0); } to { transform: scale(1.1) translate3d(1%, -1%, 0); } }
+.call-bg { animation: call-drift 38s ease-in-out infinite alternate; }
 @media (prefers-reduced-motion: reduce) {
+  .call-bg { animation: none; }
   .partner-face, .partner-idle .partner-face { transform: none; animation: none; }
   .partner-ring, .partner-ring-2, .partner-mic { transform: none; }
 }

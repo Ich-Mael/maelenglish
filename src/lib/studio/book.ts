@@ -1,6 +1,7 @@
 import { Types } from "mongoose";
-import { Activity, BookImport, Course, Step, Unit, type BookImportDoc } from "@/models";
-import { createModule, createUnit, updateModule, updateUnit } from "@/lib/admin/content";
+import { Activity, BookImport, ChallengeSubmission, Course, Module, Step, StepProgress, Unit, type BookImportDoc } from "@/models";
+import { createModule, createUnit, deleteModule, updateModule, updateUnit } from "@/lib/admin/content";
+import { deleteActivity } from "@/lib/lab/service";
 import { addLesson, attachActivity, reorderSteps, stepsOf, updateLesson } from "@/lib/admin/steps";
 import { cleanLessonContent } from "@/lib/course/lesson-content";
 import { cleanContent } from "@/lib/lab/content";
@@ -395,4 +396,42 @@ export async function activityStatuses(items: BookItem[]) {
   const ids = items.map((it) => it.activityId).filter((x) => Types.ObjectId.isValid(x));
   const rows = ids.length ? await Activity.find({ _id: { $in: ids } }).select("status").lean() : [];
   return new Map(rows.map((r) => [String(r._id), r.status as string]));
+}
+
+/**
+ * Deletes an import (owner request 2027-01-01). `withContent` false: only the import's record — the
+ * module, units, lessons and Lab activities it wrote stay in the course. `withContent` true: also the
+ * module (units, steps) and the Lab activities it wrote that nothing else uses — refused once any of
+ * it is live (an activity « Ready », or learners' progress / speaking challenges in the module). Never
+ * while the AI is still planning or writing.
+ */
+export async function deleteImport(importId: string, withContent: boolean, now = new Date()): Promise<{ activities: number; kept: number }> {
+  if (!Types.ObjectId.isValid(importId)) throw new StudioError("Import not found.");
+  const d = await BookImport.findById(importId).select("status heartbeatAt moduleId items").lean<BookImportDoc>();
+  if (!d) throw new StudioError("Import not found.");
+  if (d.status === "planning" || (d.status === "building" && !isStale(d, now))) throw new StudioError("The AI is still working on this chapter: wait until it has finished.");
+  let activities = 0;
+  let kept = 0;
+  if (withContent) {
+    const ids = (d.items as BookItem[]).map((it) => it.activityId).filter((x) => Types.ObjectId.isValid(x));
+    if (ids.length && (await Activity.exists({ _id: { $in: ids }, status: "ready" }))) throw new StudioError("Some of its activities are « Ready » (live): delete the module from the course yourself, or set them back to draft first.");
+    const moduleId = d.moduleId && (await Module.exists({ _id: d.moduleId })) ? d.moduleId : null;
+    if (moduleId) {
+      const steps = (await Step.find({ moduleId }).select("_id unitId").lean()).map((s) => s._id);
+      const units = (await Unit.find({ moduleId }).select("_id").lean()).map((u) => u._id);
+      if ((await StepProgress.exists({ stepId: { $in: steps } })) || (await ChallengeSubmission.exists({ unitId: { $in: units } }))) throw new StudioError("Learners have already worked in this module: it can't be deleted from here.");
+      await deleteModule(String(moduleId));
+    }
+    for (const id of ids) {
+      try {
+        if (!(await Activity.exists({ _id: id }))) continue;
+        await deleteActivity(id);
+        activities++;
+      } catch {
+        kept++; // used in another unit: kept
+      }
+    }
+  }
+  await BookImport.deleteOne({ _id: d._id });
+  return { activities, kept };
 }

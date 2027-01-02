@@ -177,6 +177,21 @@ export async function elevenTts(voiceId: string, text: string, opts: { speed?: n
 }
 
 /**
+ * ElevenLabs Sound Effects (text to sound, model eleven_text_to_sound_v2): a background sound made
+ * to loop seamlessly (`loop`), MP3 at 64 kbit/s — ≈ 240 KB for 30 s, light for learners' data.
+ */
+export async function elevenSoundEffect(prompt: string, durationS: number): Promise<Uint8Array> {
+  const res = await fetch(`${API}/v1/sound-generation?output_format=mp3_44100_64`, {
+    method: "POST",
+    headers: { "xi-api-key": process.env.ELEVENLABS_API_KEY!, "Content-Type": "application/json" },
+    body: JSON.stringify({ text: prompt, duration_seconds: Math.min(30, Math.max(5, durationS)), prompt_influence: 0.4, loop: true, model_id: "eleven_text_to_sound_v2" }),
+    signal: AbortSignal.timeout(120_000),
+  });
+  if (!res.ok) throw new Error(`ElevenLabs sound ${res.status}: ${(await res.text().catch(() => "")).slice(0, 300)}`);
+  return new Uint8Array(await res.arrayBuffer());
+}
+
+/**
  * ElevenLabs Text to Dialogue (one call for a whole exchange, natural turn-taking; model default
  * eleven_v3, or ELEVENLABS_DIALOGUE_MODEL): MP3 at 64 kbit/s. Keep a call under ~2 000 characters
  * (ElevenLabs' advice): split longer dialogues and join the MP3s.

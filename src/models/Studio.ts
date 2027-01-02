@@ -22,12 +22,13 @@ export const StudioCharter: Model<StudioCharterDoc> = defineModel<StudioCharterD
 /**
  * One AI run of the Studio: `generate` (a draft + its checks), `checks` (the checks run again),
  * `revise` (an AI edit of a draft + its checks), `variant` (a new draft made from another activity) or
- * `book` (a step of a book chapter import: its plan, a lesson, an activity; not counted in the daily limit).
+ * `book` (a step of a book chapter import: its plan, a lesson, an activity; not counted in the daily limit) or
+ * `dialogue` (a Lab dialogue written by the AI).
  * `calls` = each model call (step, model, tokens, cost); `day` (APP_TZ) for the daily limit.
  */
 const studioRunSchema = new Schema(
   {
-    kind: { type: String, enum: ["generate", "checks", "revise", "variant", "book"], required: true },
+    kind: { type: String, enum: ["generate", "checks", "revise", "variant", "book", "dialogue"], required: true },
     activityId: { type: Schema.Types.ObjectId, ref: "Activity", default: null },
     userId: { type: Schema.Types.ObjectId, ref: "User", required: true },
     promptVersion: { type: String, default: "" },
@@ -139,3 +140,34 @@ audioScriptSchema.index({ bookTitle: 1 });
 export type AudioScriptDoc = InferSchemaType<typeof audioScriptSchema> & { _id: Types.ObjectId; createdAt: Date; updatedAt: Date };
 export type ScriptTrack = InferSchemaType<typeof scriptTrackSchema>;
 export const AudioScript: Model<AudioScriptDoc> = defineModel<AudioScriptDoc>("AudioScript", audioScriptSchema);
+
+/**
+ * A standalone dialogue of the Lab (owner request 2027-01-01, src/lib/studio/dialogues.ts): staff write
+ * it (or the AI writes it from a topic and a level), give each character an ElevenLabs voice, generate
+ * the audio as a real conversation, then use it in listening activities. Not tied to a book.
+ */
+const dialogueSchema = new Schema(
+  {
+    title: { type: String, required: true },
+    level: { type: String, default: "" },
+    /** The situation, in French, for staff (and to reuse as a listening's « mise en situation »). */
+    situation: { type: String, default: "" },
+    topic: { type: String, default: "" },
+    speakers: { type: [{ name: String, role: String, accent: String, gender: String, voiceId: String, voiceName: String, _id: false }], default: [] },
+    lines: { type: [{ speaker: String, text: String, _id: false }], default: [] },
+    mediaId: { type: Schema.Types.ObjectId, ref: "Media", default: null },
+    durationS: { type: Number, default: 0 },
+    lineTimes: { type: [Number], default: [] },
+    audioHash: { type: String, default: "" },
+    engine: { type: String, enum: ["", "dialogue", "lines"], default: "" },
+    generatedAt: { type: Date, default: null },
+    /** AI writing + ElevenLabs, µ$. */
+    costMicros: { type: Number, default: 0 },
+    createdBy: { type: Schema.Types.ObjectId, ref: "User", required: true },
+    updatedBy: { type: Schema.Types.ObjectId, ref: "User", default: null },
+  },
+  { timestamps: true, minimize: false },
+);
+dialogueSchema.index({ updatedAt: -1 });
+export type DialogueDoc = InferSchemaType<typeof dialogueSchema> & { _id: Types.ObjectId; createdAt: Date; updatedAt: Date };
+export const Dialogue: Model<DialogueDoc> = defineModel<DialogueDoc>("Dialogue", dialogueSchema);

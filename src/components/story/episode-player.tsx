@@ -38,6 +38,8 @@ export type EpisodeConversation = {
   brief: PublicRolePlay;
   briefAudioUrl: string | null;
   images: { url: string; caption: string }[];
+  ambient: { url: string; volume: number } | null;
+  learnerPhotoUrl: string | null;
   available: boolean;
   npc: CastMember;
   passScore: number;
@@ -264,6 +266,8 @@ export function EpisodePlayer({ data }: { data: EpisodeData }) {
               brief={conv.brief}
               briefAudioUrl={conv.briefAudioUrl}
               images={conv.images}
+              ambient={conv.ambient}
+              learnerPhotoUrl={conv.learnerPhotoUrl}
               available={conv.available}
               minutesLeft={data.voice ? Math.floor(data.voice.leftS / 60) : null}
               capMinutes={null}

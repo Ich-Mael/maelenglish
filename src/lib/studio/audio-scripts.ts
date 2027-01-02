@@ -163,18 +163,19 @@ export function alignLines(lines: { text: string }[], heard: { text: string; sta
   return total && matched / total >= 0.5 ? times.map((t) => Math.round(t * 10) / 10) : null;
 }
 
-/** Generates one track's audio with its characters' voices. */
-export async function generateTrack(scriptId: string, no: string, actorId: string, engine: Engine = "dialogue", deps: AudioDeps = {}) {
-  const d = await AudioScript.findById(oid(scriptId)).lean<AudioScriptDoc>();
-  const t = d?.tracks.find((x) => x.no === no);
-  if (!d || !t) throw new StudioError("Track not found.");
-  const voiceOf = (name: string) => d.voices.find((v) => v.name === name)?.voiceId ?? "";
-  const missing = [...new Set(t.lines.map((l) => l.speaker!))].filter((n) => !voiceOf(n));
+/**
+ * Makes the audio of a script with each speaker's voice (shared by book tracks and Lab dialogues):
+ * ElevenLabs Text to Dialogue (calls of ≤ 1 800 characters joined, line starts measured with
+ * speech-to-text) or line by line (exact starts from the bytes). Stored as a Media « model-audio ».
+ */
+export async function renderScript(lines: ScriptLine[], voiceOf: (name: string) => string, actorId: string, engine: Engine = "dialogue", deps: AudioDeps = {}) {
+  const missing = [...new Set(lines.map((l) => l.speaker))].filter((n) => !voiceOf(n));
   if (missing.length) throw new StudioError(`Choose a voice for ${missing.join(", ")} first.`);
+  if (!lines.length) throw new StudioError("Write the script first.");
   if (!deps.dialogue && !deps.tts && !isElevenLabsConfigured()) throw new StudioError("ElevenLabs isn't configured (ELEVENLABS_API_KEY).");
   const dialogue = deps.dialogue ?? elevenDialogue;
   const tts = deps.tts ?? (async (v: string, text: string) => (await elevenTts(v, text)).data);
-  const inputs = t.lines.map((l) => ({ text: spokenText(l.text!), voiceId: voiceOf(l.speaker!) }));
+  const inputs = lines.map((l) => ({ text: spokenText(l.text), voiceId: voiceOf(l.speaker) }));
   const chars = inputs.reduce((n, i) => n + i.text.length, 0);
   let data: Uint8Array;
   let lineTimes: number[] = [];
@@ -197,8 +198,7 @@ export async function generateTrack(scriptId: string, no: string, actorId: strin
     }
   } catch (e) {
     console.error("[scripts] audio", e);
-    await AudioScript.updateOne({ _id: d._id, "tracks.no": no }, { $set: { "tracks.$.status": "failed", "tracks.$.error": "ElevenLabs didn't make the audio: try again, or line by line." } });
-    throw new StudioError(engine === "dialogue" ? "ElevenLabs didn't make the dialogue (your plan may not include Text to Dialogue): try again, or « Line by line »." : "ElevenLabs didn't answer: try again in a moment.");
+    throw new AudioFailed(engine === "dialogue" ? "ElevenLabs didn't make the dialogue (your plan may not include Text to Dialogue): try again, or « Line by line »." : "ElevenLabs didn't answer: try again in a moment.");
   }
   const { mediaId, durationS } = await storeMp3(actorId, data);
   let sttSeconds = 0;
@@ -207,14 +207,32 @@ export async function generateTrack(scriptId: string, no: string, actorId: strin
     if (heard) sttSeconds = durationS;
     lineTimes = (heard && alignLines(inputs, heard)) ?? [];
   }
+  const costMicros = Math.round(chars * MICROS[engine] + sttSeconds * MICROS.sttSecond);
+  await recordUsage(actorId, { kind: "tts", feature: "studio_audio", provider: engine === "dialogue" ? "elevenlabs:dialogue" : "elevenlabs", costMicros }).catch(() => {});
+  return { mediaId, durationS, lineTimes, costMicros };
+}
+/** The provider failed (the caller may mark its item « failed »). */
+export class AudioFailed extends StudioError {}
+
+/** Generates one track's audio with its characters' voices. */
+export async function generateTrack(scriptId: string, no: string, actorId: string, engine: Engine = "dialogue", deps: AudioDeps = {}) {
+  const d = await AudioScript.findById(oid(scriptId)).lean<AudioScriptDoc>();
+  const t = d?.tracks.find((x) => x.no === no);
+  if (!d || !t) throw new StudioError("Track not found.");
+  const voiceOf = (name: string) => d.voices.find((v) => v.name === name)?.voiceId ?? "";
+  let r: Awaited<ReturnType<typeof renderScript>>;
+  try {
+    r = await renderScript(t.lines.map((l) => ({ speaker: l.speaker!, text: l.text! })), voiceOf, actorId, engine, deps);
+  } catch (e) {
+    if (e instanceof AudioFailed) await AudioScript.updateOne({ _id: d._id, "tracks.no": no }, { $set: { "tracks.$.status": "failed", "tracks.$.error": "ElevenLabs didn't make the audio: try again, or line by line." } });
+    throw e;
+  }
   await AudioScript.updateOne(
     { _id: d._id, "tracks.no": no },
-    { $set: { "tracks.$.mediaId": new Types.ObjectId(mediaId), "tracks.$.durationS": durationS, "tracks.$.lineTimes": lineTimes, "tracks.$.audioHash": trackHash(t, d.voices), "tracks.$.engine": engine, "tracks.$.status": "idle", "tracks.$.error": "", "tracks.$.generatedAt": new Date() } },
+    { $set: { "tracks.$.mediaId": new Types.ObjectId(r.mediaId), "tracks.$.durationS": r.durationS, "tracks.$.lineTimes": r.lineTimes, "tracks.$.audioHash": trackHash(t, d.voices), "tracks.$.engine": engine, "tracks.$.status": "idle", "tracks.$.error": "", "tracks.$.generatedAt": new Date() } },
   );
-  const cost = Math.round(chars * MICROS[engine] + sttSeconds * MICROS.sttSecond);
-  await AudioScript.updateOne({ _id: d._id }, { $inc: { costMicros: cost } });
-  await recordUsage(actorId, { kind: "tts", feature: "studio_audio", provider: engine === "dialogue" ? "elevenlabs:dialogue" : "elevenlabs", costMicros: cost }).catch(() => {});
-  return { mediaId, durationS };
+  await AudioScript.updateOne({ _id: d._id }, { $inc: { costMicros: r.costMicros } });
+  return { mediaId: r.mediaId, durationS: r.durationS };
 }
 
 /** Marks the tracks to generate (all without up-to-date audio, or the given ones); `generateQueued` does them. */
@@ -272,43 +290,49 @@ export async function matchesFor(d: Pick<AudioScriptDoc, "tracks">) {
 }
 
 /**
- * Puts a generated track into a Studio listening activity: the book's exact script, its voices, the
- * audio, the timed transcript; each question keeps its replay time when the script has as many lines
- * as before (else staff set them). Drafts only (a « Ready » activity is live).
+ * Puts a script with its audio into a Studio listening activity (book tracks and Lab dialogues): the
+ * exact script, its voices, the audio, the timed transcript; each question keeps its replay time when
+ * the script has as many lines as before (else staff set them). Drafts only (a « Ready » activity is live).
  */
-export async function useTrack(scriptId: string, no: string, activityId: string, actorId: string) {
-  const d = await AudioScript.findById(oid(scriptId)).lean<AudioScriptDoc>();
-  const t = d?.tracks.find((x) => x.no === no);
-  if (!d || !t) throw new StudioError("Track not found.");
-  if (!t.mediaId) throw new StudioError("Generate the track's audio first.");
+export async function applyScript(activityId: string, src: { script: ScriptLine[]; voiceOf: (name: string) => { voiceId: string; voiceName: string } | undefined; mediaId: string; durationS: number; lineTimes: number[]; tag: string; label: string }, actorId: string) {
   const a = await Activity.findById(oid(activityId, "Activity"));
   if (!a || a.type !== "listen_choose") throw new StudioError("Choose a listening activity.");
   if (a.status === "ready") throw new StudioError("This activity is « Ready » (live): set it back to draft in the Lab first.");
   const st = (a.get("studio") ?? null) as StudioInfo | null;
-  if (!st) throw new StudioError("Only Content Studio listening activities can take a track.");
-  await snapshotActivity(a.toObject() as ActivityDoc, `Before using track ${no}`, actorId);
-  const script: ScriptLine[] = t.lines.map((l) => ({ speaker: l.speaker!, text: l.text! }));
+  if (!st) throw new StudioError("Only Content Studio listening activities can take this audio.");
+  await snapshotActivity(a.toObject() as ActivityDoc, src.label, actorId);
+  const script = src.script;
   const speakers: StudioSpeaker[] = [...new Set(script.map((l) => l.speaker))].map((name) => {
     const was = st.speakers.find((s) => s.name === name);
-    const v = d.voices.find((x) => x.name === name);
+    const v = src.voiceOf(name);
     return { name, role: was?.role ?? "", accent: was?.accent ?? "other", gender: was?.gender ?? "", voiceId: v?.voiceId ?? "", voiceName: v?.voiceName ?? "" };
   });
-  const times = t.lineTimes.length === script.length ? t.lineTimes : undefined;
+  const times = src.lineTimes.length === script.length ? src.lineTimes : undefined;
   const sameShape = st.script.length === script.length;
   const c = a.content as ListeningContent;
   a.content = cleanContent("listen_choose", {
     ...c,
-    audioMediaId: String(t.mediaId),
-    audioDurationS: t.durationS,
+    audioMediaId: src.mediaId,
+    audioDurationS: src.durationS,
     transcript: transcriptOf(script, times),
     questions: c.questions.map((q, i) => ({ ...q, startS: times && sameShape && st.questionLines[i] !== undefined ? (times[st.questionLines[i]] ?? null) : null })),
   });
-  const next: StudioInfo = { ...st, script, speakers, questionLines: sameShape ? st.questionLines : [], lineTimes: times ?? [], audioTrack: `${no}` };
+  const next: StudioInfo = { ...st, script, speakers, questionLines: sameShape ? st.questionLines : [], lineTimes: times ?? [], audioTrack: src.tag };
   a.set("studio", { ...next, audioHash: audioSource("listen_choose", a.content, next) });
   a.markModified("content");
   a.markModified("studio");
   a.updatedBy = new Types.ObjectId(actorId);
   await a.save();
+}
+
+/** « Use this track »: a book track into a Studio listening activity (see `applyScript`). */
+export async function useTrack(scriptId: string, no: string, activityId: string, actorId: string) {
+  const d = await AudioScript.findById(oid(scriptId)).lean<AudioScriptDoc>();
+  const t = d?.tracks.find((x) => x.no === no);
+  if (!d || !t) throw new StudioError("Track not found.");
+  if (!t.mediaId) throw new StudioError("Generate the track's audio first.");
+  const script: ScriptLine[] = t.lines.map((l) => ({ speaker: l.speaker!, text: l.text! }));
+  await applyScript(activityId, { script, voiceOf: (n) => d.voices.find((x) => x.name === n) as { voiceId: string; voiceName: string } | undefined, mediaId: String(t.mediaId), durationS: t.durationS, lineTimes: t.lineTimes, tag: `${no}`, label: `Before using track ${no}` }, actorId);
 }
 
 export const listScripts = () => AudioScript.find().sort({ updatedAt: -1 }).select("bookTitle tracks.no tracks.mediaId costMicros updatedAt").lean();

@@ -36,6 +36,7 @@ import { RepeatPlayer } from "@/components/lab/players/repeat-player";
 import { DictationPlayer } from "@/components/lab/players/dictation-player";
 import { WritingPlayer, type WritingInitial } from "@/components/lab/players/writing-player";
 import { RolePlayPlayer } from "@/components/conversation/role-play-player";
+import { callMedia } from "@/lib/conversation/call-media";
 import { attemptsOn, partnerState, publicBrief } from "@/lib/conversation/queries";
 import { writingSendsAllowed, writingSendsLeft } from "@/lib/lab/writing";
 import type { WritingCorrection } from "@/lib/ai/types";
@@ -149,16 +150,13 @@ export async function StepPage({ courseId, stepId }: { courseId: string; stepId:
   // ── Activity: its Lab player ──
   if (so.kind === "activity" && activity.type === "role_play") {
     const rc = activity.content as RolePlayContent;
-    const rpMedia = await mediaUrls(me.id, [rc.briefAudioMediaId ?? "", ...(rc.images ?? []).map((im) => im.mediaId)].filter(Boolean));
-    const briefAudioUrl = rc.briefAudioMediaId ? (rpMedia[rc.briefAudioMediaId] ?? null) : null;
-    const images = (rc.images ?? []).flatMap((im) => (rpMedia[im.mediaId] ? [{ url: rpMedia[im.mediaId], caption: im.caption }] : []));
-    const [state, attempts] = await Promise.all([partnerState(me), attemptsOn(me.id, String(activity._id))]);
+    const [state, attempts, media] = await Promise.all([partnerState(me), attemptsOn(me.id, String(activity._id)), callMedia(rc, (id) => mediaUrlFor({ id: me.id, isAdmin: false }, id))]);
     return (
       <div className="mx-auto grid max-w-5xl gap-4">
         {header}
         <RolePlayPlayer
-          briefAudioUrl={briefAudioUrl}
-          images={images}
+          {...media}
+          learnerPhotoUrl={me.avatarUrl}
           activityId={String(activity._id)}
           courseId={courseId}
           stepId={stepId}

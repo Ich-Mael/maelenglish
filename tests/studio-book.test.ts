@@ -6,7 +6,7 @@ import { Activity, BookImport, Course, Module, Step, StudioRun, Unit } from "@/m
 import { FakeStudioAi, setStudioAiForTests } from "@/lib/studio/ai";
 import { splitChapters } from "@/lib/studio/book-pages";
 import { ChallengeSchema, LessonSchema, PlanSchema } from "@/lib/studio/book-prompts";
-import { addFinales, claimBuild, rewriteItem, getImport, replan, runBuild, runPlan, saveSelection, startBookImport, type BookItem } from "@/lib/studio/book";
+import { addFinales, claimBuild, deleteImport, rewriteItem, getImport, replan, runBuild, runPlan, saveSelection, startBookImport, type BookItem } from "@/lib/studio/book";
 import { usage } from "@/lib/studio/service";
 import { checkUnit } from "@/lib/course/unit-check";
 import { toLab } from "@/lib/studio/schemas";
@@ -154,6 +154,34 @@ describe("book import", () => {
     expect(await Module.countDocuments()).toBe(1);
     d = await getImport(id);
     expect(d!.status).toBe("done");
+  });
+
+  it("deletes an import: the record only, or with the module and draft activities it wrote (never while live or running)", async () => {
+    const { id, course } = await planned();
+    await claimBuild(id);
+    await expect(deleteImport(id, false)).rejects.toThrow(/still working/);
+    await runBuild(id);
+    const d = await getImport(id);
+    const ids = (d!.items as BookItem[]).map((i) => i.activityId).filter(Boolean);
+
+    // Record only: the module and activities stay.
+    const { id: other } = await planned();
+    await claimBuild(other);
+    await runBuild(other);
+    await deleteImport(other, false);
+    expect(await BookImport.exists({ _id: other })).toBeNull();
+    expect(await Module.countDocuments({ courseId: course._id })).toBe(1);
+
+    // With content: refused while an activity is Ready, then everything it wrote goes.
+    await Activity.updateOne({ _id: ids[0] }, { status: "ready" });
+    await expect(deleteImport(id, true)).rejects.toThrow(/Ready/);
+    await Activity.updateOne({ _id: ids[0] }, { status: "draft" });
+    const r = await deleteImport(id, true);
+    expect(r).toEqual({ activities: ids.length, kept: 0 });
+    expect(await Activity.countDocuments({ _id: { $in: ids } })).toBe(0);
+    expect(await Module.exists({ _id: d!.moduleId })).toBeNull();
+    expect(await Step.countDocuments({ moduleId: d!.moduleId })).toBe(0);
+    expect(await BookImport.exists({ _id: id })).toBeNull();
   });
 
   it("refuses an import without text (a scanned PDF) or without a course", async () => {

@@ -449,7 +449,27 @@ export type RolePlayContent = {
    * what's in the picture so it can talk about it.
    */
   images?: RolePlayImage[];
+  /** Optional headshot (Media image) of the character the AI plays, shown instead of Coach Ish during the call. */
+  partnerPhotoMediaId?: string;
+  /**
+   * Optional background sound looped quietly during the call (Media model-audio: the market, a
+   * restaurant, a busy forum…), generated with ElevenLabs sound effects from `ambientPrompt`
+   * (English) or uploaded. `ambientLevel` 1 soft, 2 normal, 3 busy (`AMBIENT_VOLUME`).
+   */
+  ambientMediaId?: string;
+  ambientPrompt?: string;
+  ambientLevel?: number;
 };
+export const AMBIENT_LEVELS = [1, 2, 3] as const;
+export const AMBIENT_LABEL: Record<number, string> = { 1: "Soft", 2: "Normal", 3: "Busy" };
+/** Volume of the background sound under the voices (the learner can still mute it). */
+export const AMBIENT_VOLUME: Record<number, number> = { 1: 0.07, 2: 0.13, 3: 0.2 };
+/** The background-sound prompt suggested from a role-play's setting (staff can rewrite it). */
+export function ambientPromptFor(setting: string) {
+  const where = String(setting ?? "").replace(/\s+/g, " ").trim().slice(0, 300);
+  return `Realistic ambient background sound${where ? ` of ${where}` : ""}: the natural noise of the place and the people around, with no clear words, no music, steady, seamless loop.`;
+}
+
 export type RolePlayImage = { mediaId: string; caption: string; description: string };
 export const MAX_ROLEPLAY_IMAGES = 12;
 /** Learner-facing names of the difficulty levels (AIC-03). */

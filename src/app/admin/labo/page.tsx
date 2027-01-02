@@ -40,9 +40,14 @@ async function Lab({ searchParams }: { searchParams: Promise<Record<string, stri
         title="Lab"
         subtitle="Reusable practice activities: create them here, then add them to your courses' units."
         actions={
-          <a href="#library" className="inline-flex h-10 items-center gap-2 rounded-xl bg-primary px-4 text-sm font-semibold text-white hover:brightness-110">
-            <FlaskConical className="size-4" aria-hidden /> My activities ({all.length})
-          </a>
+          <div className="flex flex-wrap gap-2">
+            <Link href="/admin/labo/dialogues" className="inline-flex h-10 items-center gap-2 rounded-xl border border-border bg-card px-4 text-sm font-semibold text-brand-deep hover:bg-brand-soft">
+              <MessagesSquare className="size-4 text-primary" aria-hidden /> Dialogues
+            </Link>
+            <a href="#library" className="inline-flex h-10 items-center gap-2 rounded-xl bg-primary px-4 text-sm font-semibold text-white hover:brightness-110">
+              <FlaskConical className="size-4" aria-hidden /> My activities ({all.length})
+            </a>
+          </div>
         }
       />
 

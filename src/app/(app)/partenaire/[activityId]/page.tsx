@@ -10,6 +10,7 @@ import { attemptsOn, canUsePartner, partnerState, publicBrief } from "@/lib/conv
 import type { RolePlayContent } from "@/lib/lab/types";
 import { mediaUrlFor } from "@/lib/media";
 import { RolePlayPlayer } from "@/components/conversation/role-play-player";
+import { callMedia } from "@/lib/conversation/call-media";
 import { RichText } from "@/components/learn/rich-text";
 
 export const metadata: Metadata = { title: "Talk with Team Ish", robots: { index: false } };
@@ -24,14 +25,13 @@ async function Scenario({ params }: { params: Promise<{ activityId: string }> })
   // Conversations made for a Story Mode season (tag « story ») are played in the season only.
   if (!a || a.type !== "role_play" || ((a.status !== "ready" || (a.tags ?? []).some((t) => t === "story" || t === "placement")) && !me.isStaff) || !(await canUsePartner(me))) notFound();
   const c = a.content as RolePlayContent;
-  const briefAudioUrl = c.briefAudioMediaId ? await mediaUrlFor({ id: me.id, isAdmin: me.isAdmin }, c.briefAudioMediaId).catch(() => null) : null;
-  const images = (await Promise.all((c.images ?? []).map(async (im) => ({ url: await mediaUrlFor({ id: me.id, isAdmin: me.isAdmin }, im.mediaId).catch(() => null), caption: im.caption })))).filter((x): x is { url: string; caption: string } => !!x.url);
+  const media = await callMedia(c, (id) => mediaUrlFor({ id: me.id, isAdmin: me.isAdmin }, id));
   const [state, attempts] = await Promise.all([partnerState(me), attemptsOn(me.id, activityId)]);
   return (
     <div className="mx-auto max-w-5xl">
       <RolePlayPlayer
-        briefAudioUrl={briefAudioUrl}
-        images={images}
+        {...media}
+        learnerPhotoUrl={me.avatarUrl}
         activityId={activityId}
         title={a.title}
         level={a.level ?? ""}

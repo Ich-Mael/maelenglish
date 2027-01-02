@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { callMedia } from "@/lib/conversation/call-media";
 import { Suspense } from "react";
 import Link from "next/link";
 import { connection } from "next/server";
@@ -67,8 +68,7 @@ async function Episode({ params }: { params: Promise<{ storyId: string; episodeI
   const nextEp = found.all[found.index + 1];
   const nextItem = nextEp ? st.items.find((x) => x.episode.id === nextEp.episode.id) : null;
   const rc = rp ? (rp.activity.content as RolePlayContent) : null;
-  const briefAudioUrl = rc?.briefAudioMediaId ? await mediaUrlFor({ id: me.id, isAdmin: me.isAdmin }, rc.briefAudioMediaId).catch(() => null) : null;
-  const callImages = (await Promise.all((rc?.images ?? []).map(async (im) => ({ url: await mediaUrlFor({ id: me.id, isAdmin: me.isAdmin }, im.mediaId).catch(() => null), caption: im.caption })))).filter((x): x is { url: string; caption: string } => !!x.url);
+  const media = rc ? await callMedia(rc, (id) => mediaUrlFor({ id: me.id, isAdmin: me.isAdmin }, id)) : null;
   const data: EpisodeData = {
     storyId,
     episode: { id: e.id, order: e.order, title: e.title, objectives: e.objectives, estimated_minutes: e.estimated_minutes, next_episode_teaser_fr: e.next_episode_teaser_fr, video: e.video },
@@ -95,8 +95,10 @@ async function Episode({ params }: { params: Promise<{ storyId: string; episodeI
             situation: rc.situation ? <RichText lang="fr">{rc.situation}</RichText> : null,
             // The character as learners see them (their personality stays in the AI's instructions).
             brief: { ...publicBrief(rc), aiRole: rp.npc ? `${rp.npc.name}, ${rp.npc.role}` : rc.aiRole },
-            briefAudioUrl,
-            images: callImages,
+            briefAudioUrl: media?.briefAudioUrl ?? null,
+            images: media?.images ?? [],
+            ambient: media?.ambient ?? null,
+            learnerPhotoUrl: me.avatarUrl,
             available: !!conversationEngine(),
             npc: cast.find((c) => c.id === e.conversation.npc) ?? { id: "partner", name: rp.npc?.name ?? "Coach Ish", avatar: null },
             passScore: rp.passScore,
